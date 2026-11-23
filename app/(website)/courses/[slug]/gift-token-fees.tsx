@@ -25,9 +25,9 @@ const tokens = [
   {
     id: 1,
     classes: "XII",
-    months: 4,
-    feePerSubject: 1250,
-    totalFee: 1250 * 4,
+    months: 3,
+    feePerSubject: 1200,
+    totalFee: 1200 * 3,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -39,9 +39,9 @@ const tokens = [
   {
     id: 2,
     classes: "XI",
-    months: 5,
-    feePerSubject: 1250,
-    totalFee: 1250 * 5,
+    months: 4,
+    feePerSubject: 1200,
+    totalFee: 1200 * 4,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -53,9 +53,9 @@ const tokens = [
   {
     id: 3,
     classes: "X (CBSE)",
-    months: 4,
+    months: 3,
     feePerSubject: 900,
-    totalFee: 900 * 4,
+    totalFee: 900 * 3,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -67,9 +67,9 @@ const tokens = [
   {
     id: 4,
     classes: "IX (CBSE)",
-    months: 5,
+    months: 4,
     feePerSubject: 900,
-    totalFee: 900 * 5,
+    totalFee: 900 * 4,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -81,9 +81,9 @@ const tokens = [
   {
     id: 5,
     classes: "VI, VII, VIII",
-    months: 5,
+    months: 4,
     feePerSubject: 750,
-    totalFee: 750 * 5,
+    totalFee: 750 * 4,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -95,9 +95,9 @@ const tokens = [
   {
     id: 6,
     classes: "III, IV, V",
-    months: 5,
+    months: 4,
     feePerSubject: 625,
-    totalFee: 625 * 5,
+    totalFee: 625 * 4,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -186,7 +186,7 @@ function GiftTokenDetails({
           <div className="relative pr-8">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold tracking-wide text-white/90">
               <Sparkles aria-hidden="true" size={14} />
-              Gift Token 3 • Crash Course
+              Gift Token 4 • Crash Course
             </span>
             <DialogHeader className="mt-4 gap-2 text-left">
               <DialogTitle className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
@@ -218,10 +218,10 @@ function GiftTokenDetails({
                 </span>
                 <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-amber-800">
                   <Gift aria-hidden="true" size={14} />
-                  Success Day Offer · PTM
+                  November End Offer / CCET Offer
                 </span>
                 <span className="mt-1 text-[12px] leading-4">
-                  Valid 16th–22nd November 2026
+                  Valid 23rd–29th November 2026
                 </span>
               </div>
             </div>
@@ -407,7 +407,7 @@ function EnrollStepDialog({
       {step === 1 ? (
         <>
         <p className="rounded-lg border border-brand-red/20 bg-brand-red/5 px-4 py-3 text-sm font-medium text-brand-red">
-          Success Day Offer for PTM (Parent-Teacher Meeting).
+          November End Offer / CCET Offer.
         </p>
         <form onSubmit={continueToPayment} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -718,7 +718,7 @@ export function GiftTokenFees() {
   return (
     <section aria-labelledby="gift-token-heading">
       <p className="mb-5 w-fit rounded-lg border border-brand-red/20 bg-brand-red/5 px-4 py-3 text-sm font-medium text-brand-red">
-        Success Day Offer for PTM (Parent-Teacher Meeting).
+        November End Offer / CCET Offer.
       </p>
       <div className="mb-8 max-w-2xl">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-red">
@@ -732,11 +732,11 @@ export function GiftTokenFees() {
         </h2>
         <div className="mt-1 flex flex-wrap items-center gap-2.5">
           <h3 className="text-base font-semibold tracking-tight text-brand-red sm:text-lg">
-            Gift Token 3
+            Gift Token 4
           </h3>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-amber-800">
             <Gift aria-hidden="true" size={14} />
-            Success Day Offer · PTM
+            November End Offer / CCET Offer
           </span>
         </div>
         <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">
@@ -758,12 +758,6 @@ export function GiftTokenFees() {
               style={{ animationDelay: `${index * 70}ms` }}
               className="group relative isolate w-full min-w-0 overflow-hidden rounded-3xl border border-border/80 bg-card p-5 text-left text-foreground shadow-sm transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-1.5 hover:border-brand-blue/40 hover:shadow-xl motion-reduce:transform-none motion-reduce:transition-none animate-in fade-in slide-in-from-bottom-2 sm:p-5"
             >
-              {token.months === 5 && (
-                <p className="mb-3 rounded-lg border border-brand-red/20 bg-brand-red/5 px-3 py-2 text-xs leading-5 text-brand-red">
-                  Note – This includes your present / next session classes in
-                  March.
-                </p>
-              )}
               <span
                 aria-hidden="true"
                 className="absolute -right-8 -top-10 -z-10 size-36 rounded-full bg-gradient-to-br from-brand-blue/10 to-brand-green/5 transition-transform duration-500 group-hover:scale-125"
@@ -775,11 +769,11 @@ export function GiftTokenFees() {
               </span>
               <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-amber-800">
                 <Gift aria-hidden="true" size={14} />
-                Success Day Offer · PTM
+                November End Offer / CCET Offer
               </span>
               <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <CalendarDays aria-hidden="true" size={13} />
-                16th–22nd November 2026
+                23rd–29th November 2026
               </span>
               <span className="mt-3 flex flex-wrap items-start justify-between gap-2">
                 <span className="text-lg font-bold tracking-tight">
@@ -920,7 +914,7 @@ export function GiftTokenFees() {
       </div>
 
       <p className="mt-8 rounded-xl border border-border bg-secondary/60 px-5 py-4 text-center text-sm font-medium leading-6 text-foreground">
-        Success Day Offer (PTM – Parent-Teacher Meeting) under Gift Token 3 is valid from 16th to 22nd November 2026.
+        November End Offer / CCET Offer under Gift Token 4 is valid from 23rd to 29th November 2026.
       </p>
       <p className="mt-2 text-center font-serif text-sm font-bold leading-6 text-red-600" style={{ fontFamily: '"Times New Roman", Times, serif' }}>
         SAI ACADEMY reserves the right to amend the fees, offers, and related terms at any time.

@@ -22,7 +22,7 @@ function optionLabel(row: Row, candidates: string[], fallback: string) {
 export async function listTeachers() {
   const auth = await getSuperAdminContext();
   if (!auth.success) return { success: false as const, message: auth.message, teachers: [] };
-  const { data, error } = await auth.admin.from("teachers").select("id,full_name,email,phone,qualification,specialization,joining_date,status,profile_id").order("full_name");
+  const { data, error } = await auth.admin.from("teachers").select("id,full_name,email,phone,qualification,specialization,joining_date,status,profile_id,profile_picture_url").order("full_name");
   if (error) return { success: false as const, message: "Teacher records could not be loaded.", teachers: [] };
   const teachers = rows(data);
   const ids = teachers.map((t) => t.id).filter((id): id is string => typeof id === "string");
@@ -33,7 +33,7 @@ export async function listTeachers() {
   const assignmentRows = rows(assignments);
   return { success: true as const, teachers: teachers.map((t) => ({
     id: str(t, "id"), fullName: str(t, "full_name"), email: str(t, "email"), phone: str(t, "phone"),
-    qualification: str(t, "qualification"), specialization: str(t, "specialization"), joiningDate: str(t, "joining_date"), status: str(t, "status"),
+    qualification: str(t, "qualification"), specialization: str(t, "specialization"), joiningDate: str(t, "joining_date"), status: str(t, "status"), profilePictureUrl: str(t, "profile_picture_url"),
     assignments: assignmentRows.filter((a) => a.teacher_id === t.id).length,
   })), years: rows(years).map((y) => ({ id: str(y, "id"), label: str(y, "name") || str(y, "academic_year") || str(y, "year"), current: y.is_current === true })),
     classes: [], batches: [],

@@ -15,7 +15,7 @@ export async function getTeacherContext() {
     if (profileError || rolesError || profile?.status !== "active" || !roleLinks?.length) return null;
     const { data: roles, error: roleError } = await admin.from("roles").select("name").in("id", roleLinks.map((r) => r.role_id));
     if (roleError || !roles?.some((r) => r.name === "teacher")) return null;
-    const { data: teacher, error: teacherError } = await admin.from("teachers").select("id,full_name,email,phone,qualification,specialization,joining_date,status,profile_id").eq("profile_id", user.id).maybeSingle();
+    const { data: teacher, error: teacherError } = await admin.from("teachers").select("id,full_name,email,phone,qualification,specialization,joining_date,status,profile_id,profile_picture_url").eq("profile_id", user.id).maybeSingle();
     if (teacherError || !teacher || teacher.profile_id !== user.id || teacher.status !== "active") return null;
     return { userId: user.id, teacher, supabase };
   } catch { return null; }

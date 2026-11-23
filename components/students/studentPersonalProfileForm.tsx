@@ -11,7 +11,6 @@ type ProfileValues = Record<keyof StudentPersonalProfile, string>;
 const fields: { name: keyof ProfileValues; label: string; type?: string }[] = [
   { name: "email", label: "Email address", type: "email" },
   { name: "dateOfBirth", label: "Date of birth", type: "date" },
-  { name: "profilePictureUrl", label: "Profile picture URL", type: "url" },
   { name: "fatherName", label: "Father's name" },
   { name: "motherName", label: "Mother's name" },
   { name: "parentOccupation", label: "Parent occupation" },
