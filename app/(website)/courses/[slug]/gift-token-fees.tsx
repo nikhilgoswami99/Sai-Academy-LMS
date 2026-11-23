@@ -740,7 +740,7 @@ export function GiftTokenFees() {
           </span>
         </div>
         <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">
-          Parent-Teacher Meeting offer: choose a class group to view the discounted fees.
+          Choose a class group to view the discounted fees.
         </p>
       </div>
 
