@@ -16,10 +16,10 @@ export function AppShell({ children, role = "admin" }: AppShellProps) {
     <SidebarProvider>
       <AppSidebar role={role} />
 
-      <div className="flex min-h-screen flex-1 flex-col">
+      <div className="flex min-h-svh min-w-0 flex-1 flex-col overflow-x-hidden">
         <AppHeader />
 
-        <main className="flex-1">
+        <main className="min-w-0 flex-1">
           {children}
         </main>
       </div>

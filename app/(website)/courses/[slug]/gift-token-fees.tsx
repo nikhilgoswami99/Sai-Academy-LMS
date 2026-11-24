@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -218,7 +218,7 @@ function GiftTokenDetails({
                 </span>
                 <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-amber-800">
                   <Gift aria-hidden="true" size={14} />
-                  November End Offer / CCET Offer
+                  CCET Offer
                 </span>
                 <span className="mt-1 text-[12px] leading-4">
                   Valid 23rd–29th November 2026
@@ -407,7 +407,7 @@ function EnrollStepDialog({
       {step === 1 ? (
         <>
         <p className="rounded-lg border border-brand-red/20 bg-brand-red/5 px-4 py-3 text-sm font-medium text-brand-red">
-          November End Offer / CCET Offer.
+          CCET Offer.
         </p>
         <form onSubmit={continueToPayment} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -717,8 +717,8 @@ export function GiftTokenFees() {
 
   return (
     <section aria-labelledby="gift-token-heading">
-      <p className="mb-5 w-fit rounded-lg border border-brand-red/20 bg-brand-red/5 px-4 py-3 text-sm font-medium text-brand-red">
-        November End Offer / CCET Offer.
+      <p className="mb-5 w-fit rounded-lg border border-brand-red/20 bg-brand-red/5 px-4 py-3 text-sm font-bold text-brand-red">
+        CCET Offer (Crash Course Entrance Test).
       </p>
       <div className="mb-8 max-w-2xl">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-red">
@@ -728,7 +728,7 @@ export function GiftTokenFees() {
           id="gift-token-heading"
           className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl"
         >
-          Gift token plans
+          Gift token plans 
         </h2>
         <div className="mt-1 flex flex-wrap items-center gap-2.5">
           <h3 className="text-base font-semibold tracking-tight text-brand-red sm:text-lg">
@@ -736,7 +736,7 @@ export function GiftTokenFees() {
           </h3>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-amber-800">
             <Gift aria-hidden="true" size={14} />
-            November End Offer / CCET Offer
+            CCET Offer
           </span>
         </div>
         <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">
@@ -769,7 +769,7 @@ export function GiftTokenFees() {
               </span>
               <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-amber-800">
                 <Gift aria-hidden="true" size={14} />
-                November End Offer / CCET Offer
+                CCET Offer
               </span>
               <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <CalendarDays aria-hidden="true" size={13} />
@@ -914,7 +914,7 @@ export function GiftTokenFees() {
       </div>
 
       <p className="mt-8 rounded-xl border border-border bg-secondary/60 px-5 py-4 text-center text-sm font-medium leading-6 text-foreground">
-        November End Offer / CCET Offer under Gift Token 4 is valid from 23rd to 29th November 2026.
+        CCET Offer under Gift Token 4 is valid from 23rd to 29th November 2026.
       </p>
       <p className="mt-2 text-center font-serif text-sm font-bold leading-6 text-red-600" style={{ fontFamily: '"Times New Roman", Times, serif' }}>
         SAI ACADEMY reserves the right to amend the fees, offers, and related terms at any time.
@@ -982,3 +982,4 @@ export function GiftTokenFees() {
     </section>
   );
 }
+

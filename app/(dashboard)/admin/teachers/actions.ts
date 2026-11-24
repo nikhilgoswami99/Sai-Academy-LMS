@@ -40,6 +40,25 @@ export async function listTeachers() {
   };
 }
 
+export async function resetTeacherPassword(input: { teacherId: unknown; password: unknown; confirmation: unknown }) {
+  const auth = await getSuperAdminContext();
+  if (!auth.success) return { success: false as const, message: auth.message };
+  if (typeof input.teacherId !== "string" || typeof input.password !== "string" || typeof input.confirmation !== "string" || input.password.length < 8 || input.password !== input.confirmation) {
+    return { success: false as const, message: "Enter matching passwords with at least 8 characters." };
+  }
+  const { data: teacher, error } = await auth.admin.from("teachers").select("profile_id").eq("id", input.teacherId).maybeSingle();
+  if (error || !teacher || typeof teacher.profile_id !== "string") return { success: false as const, message: "The teacher account could not be verified." };
+  const profileId = teacher.profile_id;
+  const { data: profile, error: profileError } = await auth.admin.from("profiles").select("id").eq("id", profileId).maybeSingle();
+  if (profileError || profile?.id !== profileId) return { success: false as const, message: "The linked teacher profile could not be verified." };
+  const { error: passwordError } = await auth.admin.auth.admin.updateUserById(profileId, { password: input.password });
+  if (passwordError) return { success: false as const, message: "The password could not be reset." };
+  const { error: flagError } = await auth.admin.from("profiles").update({ must_change_password: true }).eq("id", profileId);
+  if (flagError) return { success: false as const, passwordChanged: true as const, message: "The password was changed, but the required password-change flag could not be confirmed. Contact support before the teacher signs in." };
+  revalidatePath("/admin/teachers");
+  return { success: true as const, message: "Password reset. The teacher must change it at next sign-in." };
+}
+
 type ProvisioningFailure = { message?: unknown; code?: unknown; details?: unknown; hint?: unknown; status?: unknown };
 function provisioningError(operation: string, error: unknown) {
   const value = error && typeof error === "object" ? error as ProvisioningFailure : {};

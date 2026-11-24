@@ -9,7 +9,7 @@ export async function getTeacherContext() {
   try {
     const admin = createAdminClient();
     const [{ data: profile, error: profileError }, { data: roleLinks, error: rolesError }] = await Promise.all([
-      admin.from("profiles").select("status").eq("id", user.id).maybeSingle(),
+      admin.from("profiles").select("status,must_change_password").eq("id", user.id).maybeSingle(),
       admin.from("user_roles").select("role_id").eq("user_id", user.id),
     ]);
     if (profileError || rolesError || profile?.status !== "active" || !roleLinks?.length) return null;
@@ -17,6 +17,6 @@ export async function getTeacherContext() {
     if (roleError || !roles?.some((r) => r.name === "teacher")) return null;
     const { data: teacher, error: teacherError } = await admin.from("teachers").select("id,full_name,email,phone,qualification,specialization,joining_date,status,profile_id,profile_picture_url").eq("profile_id", user.id).maybeSingle();
     if (teacherError || !teacher || teacher.profile_id !== user.id || teacher.status !== "active") return null;
-    return { userId: user.id, teacher, supabase };
+    return { userId: user.id, teacher, supabase, mustChangePassword: profile.must_change_password === true };
   } catch { return null; }
 }

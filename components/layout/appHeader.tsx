@@ -40,22 +40,22 @@ export function AppHeader() {
   }
 
   return (
-    <header className="flex h-16 shrink-0 items-center gap-3 border-b  px-4">
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b px-3 sm:h-16 sm:gap-3 sm:px-4">
       <SidebarTrigger className="cursor-pointer" />
 
       <Separator orientation="vertical" className="h-6" />
 
       <div className="flex flex-1 items-center">
-        <h1 className="brand-wordmark text-sm font-semibold">SAI ACADEMY</h1>
+        <h1 className="brand-wordmark truncate text-sm font-semibold">SAI ACADEMY</h1>
       </div>
 
-      <Button variant="ghost" size="icon" aria-label="Notifications">
+      <Button variant="ghost" size="icon" aria-label="Notifications" className="hidden sm:inline-flex">
         <Bell className="h-4 w-4" />
       </Button>
 
       <Button
         variant="destructive"
-        className="font-medium"
+        className="shrink-0 font-medium"
         onClick={handleLogout}
         disabled={loggingOut}
         aria-label="Log out of SAI ACADEMY"

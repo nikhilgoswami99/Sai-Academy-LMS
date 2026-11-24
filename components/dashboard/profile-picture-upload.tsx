@@ -1,11 +1,11 @@
-"use client";
+﻿"use client";
 
 import { useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, UserRound } from "lucide-react";
 import { uploadProfilePicture } from "@/app/(dashboard)/profile-actions";
 
-export function ProfilePictureUpload({ name, imageUrl }: { name: string; imageUrl: string }) {
+export function ProfilePictureUpload({ name, imageUrl, maxSizeMB = 5 }: { name: string; imageUrl: string; maxSizeMB?: number }) {
   const router = useRouter();
   const [preview, setPreview] = useState(imageUrl);
   const [message, setMessage] = useState("");
@@ -14,6 +14,11 @@ export function ProfilePictureUpload({ name, imageUrl }: { name: string; imageUr
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > maxSizeMB * 1024 * 1024) {
+      setMessage(`Choose a JPG, PNG, or WebP image up to ${maxSizeMB} MB.`);
+      event.target.value = "";
+      return;
+    }
     setMessage("");
     setBusy(true);
     setPreview(URL.createObjectURL(file));
@@ -47,7 +52,7 @@ export function ProfilePictureUpload({ name, imageUrl }: { name: string; imageUr
         <Camera className="size-4" aria-hidden="true" />{busy ? "Uploading…" : "Change photo"}
         <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={upload} disabled={busy} />
       </label>
-      <p className="text-xs text-muted-foreground">JPG, PNG, or WebP · up to 5 MB</p>
+      <p className="text-xs text-muted-foreground">JPG, PNG, or WebP · up to {maxSizeMB} MB</p>
       {message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
     </div>
   </div>;

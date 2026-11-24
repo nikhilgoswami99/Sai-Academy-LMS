@@ -15,13 +15,15 @@ export async function uploadProfilePicture(formData: FormData) {
 
   try {
     const admin = createAdminClient();
-    const { data: profile, error: profileError } = await admin.from("profiles").select("status").eq("id", user.id).maybeSingle();
+    const { data: profile, error: profileError } = await admin.from("profiles").select("status,must_change_password").eq("id", user.id).maybeSingle();
     if (profileError || profile?.status !== "active") return { success: false as const, message: "Your account is not authorized to update a profile photo." };
     const { data: roleLinks, error: roleLinksError } = await admin.from("user_roles").select("role_id").eq("user_id", user.id);
     if (roleLinksError || !roleLinks?.length) return { success: false as const, message: "Your account is not authorized to update a profile photo." };
     const { data: roles, error: rolesError } = await admin.from("roles").select("name").in("id", roleLinks.map((r) => r.role_id));
     const role = roles?.find((r) => r.name === "student" || r.name === "teacher")?.name;
     if (rolesError || !role) return { success: false as const, message: "Your account is not authorized to update a profile photo." };
+    if (role === "teacher" && file.size > 1024 * 1024) return { success: false as const, message: "Choose a JPG, PNG, or WebP image up to 1 MB." };
+    if (role === "teacher" && profile.must_change_password === true) return { success: false as const, message: "Change your password before using teacher account features." };
     const table = role === "student" ? "students" : "teachers";
     const { data: record, error: recordError } = await admin.from(table).select("id,status").eq("profile_id", user.id).maybeSingle();
     if (recordError || !record || record.status !== "active") return { success: false as const, message: "Your active profile could not be found." };
