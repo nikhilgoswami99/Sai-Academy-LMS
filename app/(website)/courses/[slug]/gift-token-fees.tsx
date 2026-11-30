@@ -26,8 +26,8 @@ const tokens = [
     id: 1,
     classes: "XII",
     months: 3,
-    feePerSubject: 1200,
-    totalFee: 1200 * 3,
+    feePerSubject: 1250,
+    totalFee: 1250 * 3,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -40,8 +40,8 @@ const tokens = [
     id: 2,
     classes: "XI",
     months: 4,
-    feePerSubject: 1200,
-    totalFee: 1200 * 4,
+    feePerSubject: 1250,
+    totalFee: 1250 * 4,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -54,8 +54,8 @@ const tokens = [
     id: 3,
     classes: "X (CBSE)",
     months: 3,
-    feePerSubject: 900,
-    totalFee: 900 * 3,
+    feePerSubject: 950,
+    totalFee: 950 * 3,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -68,8 +68,8 @@ const tokens = [
     id: 4,
     classes: "IX (CBSE)",
     months: 4,
-    feePerSubject: 900,
-    totalFee: 900 * 4,
+    feePerSubject: 950,
+    totalFee: 950 * 4,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -133,10 +133,9 @@ function getDiscountRate(token: GiftToken, subjectCount: number) {
 }
 
 function calculateFee(token: GiftToken, subjectCount: number) {
-  const chargeableSubjects =
-    token.id >= 3 && token.id <= 5
-      ? Math.min(subjectCount, 4)
-      : subjectCount;
+  const chargeableSubjects = token.id >= 3
+    ? Math.min(subjectCount, 4)
+    : subjectCount;
   const courseFee = chargeableSubjects * token.totalFee;
   const discountRate = getDiscountRate(token, subjectCount);
   const discountAmount = courseFee * (discountRate / 100);
@@ -163,10 +162,9 @@ function GiftTokenDetails({
     token,
     subjectCount,
   );
-  const chargedSubjectCount =
-    token.id >= 3 && token.id <= 5
-      ? Math.min(subjectCount, 4)
-      : subjectCount;
+  const chargedSubjectCount = token.id >= 3
+    ? Math.min(subjectCount, 4)
+    : subjectCount;
 
   return (
     <DialogContent
@@ -218,10 +216,10 @@ function GiftTokenDetails({
                 </span>
                 <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-amber-800">
                   <Gift aria-hidden="true" size={14} />
-                  CCET Offer
+                  December Offer
                 </span>
                 <span className="mt-1 text-[12px] leading-4">
-                  Valid 23rd–29th November 2026
+                  Valid 30 November–6 December 2026
                 </span>
               </div>
             </div>
@@ -407,7 +405,7 @@ function EnrollStepDialog({
       {step === 1 ? (
         <>
         <p className="rounded-lg border border-brand-red/20 bg-brand-red/5 px-4 py-3 text-sm font-medium text-brand-red">
-          CCET Offer.
+          December Offer.
         </p>
         <form onSubmit={continueToPayment} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -718,7 +716,7 @@ export function GiftTokenFees() {
   return (
     <section aria-labelledby="gift-token-heading">
       <p className="mb-5 w-fit rounded-lg border border-brand-red/20 bg-brand-red/5 px-4 py-3 text-sm font-bold text-brand-red">
-        CCET Offer (Crash Course Entrance Test).
+        December Offer.
       </p>
       <div className="mb-8 max-w-2xl">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-red">
@@ -736,7 +734,7 @@ export function GiftTokenFees() {
           </h3>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-amber-800">
             <Gift aria-hidden="true" size={14} />
-            CCET Offer
+            December Offer
           </span>
         </div>
         <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">
@@ -769,11 +767,11 @@ export function GiftTokenFees() {
               </span>
               <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-amber-800">
                 <Gift aria-hidden="true" size={14} />
-                CCET Offer
+                December Offer
               </span>
               <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <CalendarDays aria-hidden="true" size={13} />
-                23rd–29th November 2026
+                30 November–6 December 2026
               </span>
               <span className="mt-3 flex flex-wrap items-start justify-between gap-2">
                 <span className="text-lg font-bold tracking-tight">
@@ -914,7 +912,7 @@ export function GiftTokenFees() {
       </div>
 
       <p className="mt-8 rounded-xl border border-border bg-secondary/60 px-5 py-4 text-center text-sm font-medium leading-6 text-foreground">
-        CCET Offer under Gift Token 4 is valid from 23rd to 29th November 2026.
+        December Offer under Gift Token 4 is valid from 30 November to 6 December 2026.
       </p>
       <p className="mt-2 text-center font-serif text-sm font-bold leading-6 text-red-600" style={{ fontFamily: '"Times New Roman", Times, serif' }}>
         SAI ACADEMY reserves the right to amend the fees, offers, and related terms at any time.
