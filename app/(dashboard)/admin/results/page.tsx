@@ -1,3 +1,4 @@
+// This route lets admins open the result upload flow and review saved results in the shared table.
 import { PageHeader } from "@/components/dashboard/pageHeader";
 import { ResultTable } from "@/components/results/resultTable";
 import { UploadResultsDialog } from "@/components/results/uploadResultsDialog";

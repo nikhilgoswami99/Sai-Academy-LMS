@@ -1,3 +1,4 @@
+// This layout verifies the student session and active enrollment on the server, loads account details, then shares them with student pages.
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
@@ -22,6 +23,8 @@ export default async function StudentLayout({ children }: { children: ReactNode 
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) redirect("/");
 
+  // Use the admin client for the server-side role and enrollment checks because
+  // row-level security can hide these records from a freshly authenticated user.
   // Authenticated table reads here can be hidden by RLS even after login has
   // verified the student with the Admin API. Keep this lookup server-side and
   // explicitly authorize the session before loading the dashboard data.
@@ -33,6 +36,8 @@ export default async function StudentLayout({ children }: { children: ReactNode 
     .from("roles").select("name").in("id", assignments.map(({ role_id }) => role_id));
   if (roleError || !roles?.some(({ name }) => name === "student")) redirect("/");
 
+  // A student dashboard is only available when both the account and current
+  // academic enrollment are active; incomplete records return to the home page.
   const [{ data: profile }, { data: studentData, error: studentError }, { data: currentYears, error: yearsError }] = await Promise.all([
     admin.from("profiles").select("*").eq("id", user.id).maybeSingle(),
     admin.from("students").select("*").eq("profile_id", user.id).maybeSingle(),
@@ -54,6 +59,8 @@ export default async function StudentLayout({ children }: { children: ReactNode 
     admin.from("course_enrollments").select("*").eq("student_id", student.id),
   ]);
   const courseEnrollments = (courseEnrollmentsResult.data as Row[] | null) ?? [];
+  // Course links may be stored against either the student or enrollment, so
+  // match both shapes before falling back to the course on the enrollment.
   const courseEnrollment = courseEnrollments.find((row) =>
     row.student_id === student.id || row.student_enrollment_id === enrollment.id || row.enrollment_id === enrollment.id,
   );

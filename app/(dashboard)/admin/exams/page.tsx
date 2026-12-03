@@ -1,3 +1,4 @@
+// The exam table component owns the exam list and its related interactions for this route.
 import { ExamTable } from "@/components/exams/examTable";
 
 export default function ExamsPage() {

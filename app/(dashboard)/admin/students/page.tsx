@@ -1,3 +1,4 @@
+// The student management route provides the page heading and hands listing and actions to shared student components.
 import { StudentTable } from "@/components/students/studentsTable";
 import { StudentToolbar } from "@/components/students/studentToolbar";
 import { PageHeader } from "../../../../components/dashboard/pageHeader";

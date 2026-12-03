@@ -1,3 +1,4 @@
+// Next.js displays this skeleton while the student list page is loading.
 export default function StudentsLoading() {
   return <div className="space-y-6 p-6" aria-label="Loading student records">
     <div className="space-y-2"><div className="h-8 w-40 animate-pulse rounded bg-muted" /><div className="h-4 w-64 animate-pulse rounded bg-muted" /></div>

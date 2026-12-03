@@ -1,3 +1,4 @@
+// The admin dashboard loads a summary of student and teacher records, then displays counts by category.
 import { BookOpen, UserRound, Users } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/pageHeader";
 import { StatCard } from "@/components/dashboard/statCard";

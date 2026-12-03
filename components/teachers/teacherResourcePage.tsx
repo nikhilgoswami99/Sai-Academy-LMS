@@ -21,6 +21,8 @@ function dataError(resource: string, error: { message: string; code?: string; de
 }
 
 export async function TeacherResourcePage({ resource }: { resource: Resource }) {
+  // Resolve the teacher's authorized scope once, then use it to filter the
+  // requested resource so pages cannot accidentally show unrelated records.
   const scope = await getTeacherScope();
   const header = headings[resource];
   if (!scope.success) return <div className="space-y-6 p-6"><PageHeader title={header.title} description={header.description} /><LoadError message={scope.message} /></div>;
@@ -29,6 +31,8 @@ export async function TeacherResourcePage({ resource }: { resource: Resource }) 
   const assignedBatchIds = batches.map((row) => String(row.id));
 
   if (resource === "students") {
+    // Build a roster row by matching each student to their enrollment and
+    // assigned batch; these related records are already limited to this teacher.
     const studentRows = students.map((student) => {
       const enrollment = enrollments.find((row) => row.student_id === student.id);
       const membership = batchEnrollments.find((row) => row.student_id === student.id);
@@ -55,6 +59,8 @@ export async function TeacherResourcePage({ resource }: { resource: Resource }) 
     if (!students.length) return <div className="space-y-6 p-6"><PageHeader title={header.title} description={header.description} /><Grid columns={["Student", "Exam", "Marks", "Status"]} data={[]} empty="No results are available for your current assignments." /></div>;
     const result = await supabase.from("results").select("*").in("student_id", students.map((student) => String(student.id)));
     if (result.error) return <div className="space-y-6 p-6"><PageHeader title={header.title} description={header.description} /><LoadError message={dataError("results", result.error)} /></div>;
+    // Exams can be attached to either a class or a batch; fetch both and merge
+    // by ID so an exam linked through both paths appears only once.
     const [classExams, batchExams] = await Promise.all([
       classIds.length ? supabase.from("exams").select("*").in("class_id", classIds) : Promise.resolve({ data: [], error: null }),
       assignedBatchIds.length ? supabase.from("exams").select("*").in("batch_id", assignedBatchIds) : Promise.resolve({ data: [], error: null }),

@@ -78,6 +78,8 @@ export function StudentPage() {
   const { academic, personalProfile, name, avatar, email, studentContact } = account;
   const profileValues = Object.fromEntries(personalFields.map(({ key }) => [key, personalProfile[key] ?? (key === "email" ? email : "")])) as Record<keyof StudentPersonalProfile, string>;
 
+  // These student routes intentionally share one page component. The URL picks
+  // which section to render, while the account context supplies server-loaded data.
   return <div className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
     <PageHeader title={info.title} description={info.subtitle} />
     {path === "/student" && <>

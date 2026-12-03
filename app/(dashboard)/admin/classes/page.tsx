@@ -1,3 +1,4 @@
+// This route combines the class heading and create action with the reusable class table.
 import { PageHeader } from "@/components/dashboard/pageHeader";
 import { ClassTable } from "@/components/classes/classTable";
 import { CreateClassDialog } from "@/components/classes/createClassDialog";

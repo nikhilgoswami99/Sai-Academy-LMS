@@ -1,3 +1,4 @@
+// This route displays teacher management tools using the shared teacher table and dialogs.
 import { PageHeader } from "@/components/dashboard/pageHeader";
 import { TeacherTable } from "@/components/teachers/teacherTable";
 import { listTeachers } from "./actions";

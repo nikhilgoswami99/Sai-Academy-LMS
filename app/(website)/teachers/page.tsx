@@ -1,3 +1,4 @@
+// The teachers page presents academy teacher profiles from the page data defined below.
 import Image from "next/image";
 import {
   BookOpenText,

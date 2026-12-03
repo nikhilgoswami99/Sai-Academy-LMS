@@ -1,3 +1,4 @@
+// This route combines the batch heading and create action with the reusable batch table.
 import { PageHeader } from "@/components/dashboard/pageHeader";
 import { BatchTable } from "@/components/batches/batchTable";
 import { CreateBatchDialog } from "@/components/batches/createBatchDialog";

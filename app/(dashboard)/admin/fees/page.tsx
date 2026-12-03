@@ -1,3 +1,4 @@
+// This page reserves the fees section and currently explains that fee records are not yet shown.
 import { PageHeader } from "../../../../components/dashboard/pageHeader";
 
 export default function FeesPage() {

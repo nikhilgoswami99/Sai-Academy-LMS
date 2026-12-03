@@ -1,3 +1,4 @@
+// The root layout sets the document language, shared fonts, and global styles for every route.
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";

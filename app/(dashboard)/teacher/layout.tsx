@@ -1,4 +1,5 @@
-﻿import type { ReactNode } from "react";
+// This layout checks the teacher session and redirects teachers who must change their password before showing dashboard pages.
+import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { AppShell } from "@/components/layout/appShell";

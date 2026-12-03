@@ -1,3 +1,4 @@
+// This dynamic route uses the URL slug to show details and enrollment actions for a selected course.
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { PageContainer, PageHero } from "@/components/website/page-sections";

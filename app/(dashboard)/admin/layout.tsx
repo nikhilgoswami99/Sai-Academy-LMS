@@ -1,3 +1,4 @@
+// This layout checks that the visitor is signed in and authorized before showing admin pages.
 import type { ReactNode } from "react";
 
 import { AppShell } from "@/components/layout/appShell";

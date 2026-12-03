@@ -1,3 +1,4 @@
+// The admissions page explains the enrollment journey and links visitors to academy contact information.
 import Link from "next/link";
 import { ArrowRight, ClipboardList, MessageCircle, School } from "lucide-react";
 import { PageContainer, PageHero, SectionHeading } from "@/components/website/page-sections";

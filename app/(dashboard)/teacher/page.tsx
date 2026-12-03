@@ -1,3 +1,4 @@
+// The teacher dashboard loads current assignments and related class, batch, and student records to build its overview.
 import { PageHeader } from "@/components/dashboard/pageHeader";
 import { StatCard } from "@/components/dashboard/statCard";
 import { getTeacherContext } from "@/lib/auth/teacher";
@@ -21,6 +22,8 @@ export default async function TeacherPage() {
   ]);
   const years = rows(yearsResult.data);
   const assignments = rows(assignmentsResult.data);
+  // Only active assignments for the current academic year belong in the live
+  // overview; the full assignment list is still shown later as history.
   const currentYear = years[0];
   const active = assignments.filter((a) => a.status === "active" && !a.unassigned_at && (!currentYear || a.academic_year_id === currentYear.id));
   const classIds = [...new Set(active.map((a) => a.class_id).filter((id): id is string => typeof id === "string"))];
@@ -32,6 +35,8 @@ export default async function TeacherPage() {
     batchIds.length ? supabase.from("student_batch_enrollments").select("student_id,batch_id,status,left_at").in("batch_id", batchIds).eq("status", "active") : Promise.resolve({ data: [] }),
   ]);
   const classes = rows(classesResult.data), batches = rows(batchesResult.data);
+  // A teacher may reach students through a class enrollment or a batch
+  // enrollment, so combine both sources and remove duplicate student IDs.
   const classEnrollments = rows(classEnrollmentsResult.data), batchEnrollments = rows(batchEnrollmentsResult.data).filter((e) => !e.left_at);
   const studentIds = [...new Set([...classEnrollments, ...batchEnrollments].map((e) => e.student_id).filter((id): id is string => typeof id === "string"))];
   const [studentsResult, enrollmentsResult] = await Promise.all([
@@ -39,6 +44,8 @@ export default async function TeacherPage() {
     studentIds.length && currentYear ? supabase.from("student_enrollments").select("student_id,class_id,academic_year_id,roll_number,status").in("student_id", studentIds).eq("academic_year_id", String(currentYear.id)) : Promise.resolve({ data: [] }),
   ]);
   const students = rows(studentsResult.data), enrollments = rows(enrollmentsResult.data);
+  // Join each student to the current-year enrollment and its class or batch
+  // locally so the dashboard can display a compact, readable roster.
   const studentData = students.map((s) => {
     const enrollment = enrollments.find((e) => e.student_id === s.id && e.status === "active");
     const classRow = classes.find((c) => c.id === enrollment?.class_id) ?? batches.find((b) => b.class_id === enrollment?.class_id);

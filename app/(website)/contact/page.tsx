@@ -1,3 +1,4 @@
+// The contact page guides visitors to the admissions and course information that best match their question.
 import Link from "next/link";
 import { ArrowRight, BookOpen, GraduationCap, MessageCircle } from "lucide-react";
 import { PageContainer, PageHero, SectionHeading } from "@/components/website/page-sections";

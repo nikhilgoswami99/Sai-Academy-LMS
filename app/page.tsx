@@ -1,3 +1,4 @@
+// The home page introduces the academy and links visitors to courses, admissions, and sign-in.
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowUpRight, Check } from "lucide-react";

@@ -1,3 +1,4 @@
+// The courses page presents crash course information, schedule notes, and a link to course details.
 import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/components/ui/button";

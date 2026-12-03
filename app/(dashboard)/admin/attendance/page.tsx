@@ -1,3 +1,4 @@
+// This page is an attendance overview placeholder; it shows empty summary values until attendance data is connected.
 import { CalendarDays, CircleCheck, CircleX, Users } from "lucide-react";
 
 import { PageHeader } from "../../../../components/dashboard/pageHeader";
