@@ -98,7 +98,7 @@ const tokens = [
     months: 4,
     feePerSubject: 625,
     totalFee: 625 * 4,
-    discount: 50,
+    discount: 40,
     payment: "One-time payment",
     includes: [
       "Full crash course access",
