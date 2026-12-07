@@ -1,13 +1,16 @@
 ﻿"use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, UserRound } from "lucide-react";
 import { uploadProfilePicture } from "@/app/(dashboard)/profile-actions";
+import { Button } from "@/components/ui/button";
 
 export function ProfilePictureUpload({ name, imageUrl, maxSizeMB = 5 }: { name: string; imageUrl: string; maxSizeMB?: number }) {
   const router = useRouter();
-  const [preview, setPreview] = useState(imageUrl);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const savedImageUrl = imageUrl === "—" || imageUrl === "â€”" ? "" : imageUrl;
+  const [preview, setPreview] = useState(savedImageUrl);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -28,7 +31,7 @@ export function ProfilePictureUpload({ name, imageUrl, maxSizeMB = 5 }: { name: 
       const result = await uploadProfilePicture(data);
       if (!result.success) {
         setMessage(result.message);
-        setPreview(imageUrl);
+        setPreview(savedImageUrl);
       } else {
         setPreview(result.url);
         router.refresh();
@@ -36,7 +39,7 @@ export function ProfilePictureUpload({ name, imageUrl, maxSizeMB = 5 }: { name: 
       }
     } catch {
       setMessage("Photo upload failed. Please try again.");
-      setPreview(imageUrl);
+      setPreview(savedImageUrl);
     } finally {
       setBusy(false);
       event.target.value = "";
@@ -48,10 +51,10 @@ export function ProfilePictureUpload({ name, imageUrl, maxSizeMB = 5 }: { name: 
       {preview ? <img src={preview} alt={`${name} profile`} className="size-full object-cover" /> : <UserRound className="size-9" aria-hidden="true" />}
     </div>
     <div className="space-y-2">
-      <label className={`inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted ${busy ? "pointer-events-none opacity-60" : ""}`}>
+      <Button type="button" variant="outline" onClick={() => inputRef.current?.click()} disabled={busy}>
         <Camera className="size-4" aria-hidden="true" />{busy ? "Uploading…" : "Change photo"}
-        <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={upload} disabled={busy} />
-      </label>
+      </Button>
+      <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={upload} disabled={busy} aria-label="Choose a profile photo" />
       <p className="text-xs text-muted-foreground">JPG, PNG, or WebP · up to {maxSizeMB} MB</p>
       {message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
     </div>

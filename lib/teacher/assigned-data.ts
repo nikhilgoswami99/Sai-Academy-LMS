@@ -13,7 +13,7 @@ const text = (row: TeacherRow | undefined, ...keys: string[]) => {
 const optionName = (row: TeacherRow | undefined, fallback: string) => text(row, "name", "class_name", "batch_name", "academic_year", "year", "label", "code") === "—" ? fallback : text(row, "name", "class_name", "batch_name", "academic_year", "year", "label", "code");
 
 export type TeacherScopeResult =
-  | { success: true; supabase: Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>; teacherName: string; yearName: string; yearId: string | null; assignments: TeacherRow[]; classes: TeacherRow[]; batches: TeacherRow[]; students: TeacherRow[]; enrollments: TeacherRow[]; batchEnrollments: TeacherRow[] }
+  | { success: true; supabase: Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>; teacherName: string; teacherSubject: string | null; yearName: string; yearId: string | null; assignments: TeacherRow[]; classes: TeacherRow[]; batches: TeacherRow[]; students: TeacherRow[]; enrollments: TeacherRow[]; batchEnrollments: TeacherRow[] }
   | { success: false; message: string };
 
 export async function getTeacherScope(): Promise<TeacherScopeResult> {
@@ -29,6 +29,7 @@ export async function getTeacherScope(): Promise<TeacherScopeResult> {
     return { success: false, message: "Your assigned classes and batches could not be loaded. Check your access and try again." };
   }
   const year = asRows(yearResult.data)[0];
+  const teacherSubjectValue = (teacher as TeacherRow).specialization;
   const yearId = typeof year?.id === "string" ? year.id : null;
   const allAssignments = asRows(assignmentsResult.data);
   const assignments = allAssignments.filter((row) => row.status === "active" && !row.unassigned_at && (!yearId || row.academic_year_id === yearId));
@@ -80,6 +81,7 @@ export async function getTeacherScope(): Promise<TeacherScopeResult> {
     success: true,
     supabase,
     teacherName: text(teacher as TeacherRow, "full_name"),
+    teacherSubject: typeof teacherSubjectValue === "string" && teacherSubjectValue.trim() ? teacherSubjectValue.trim() : null,
     yearName: yearId ? optionName(year, "Current academic year") : "No current academic year",
     yearId,
     assignments: allAssignments,

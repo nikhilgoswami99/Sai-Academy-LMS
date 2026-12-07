@@ -26,8 +26,8 @@ const tokens = [
     id: 1,
     classes: "XII",
     months: 3,
-    feePerSubject: 1250,
-    totalFee: 1250 * 3,
+    feePerSubject: 1300,
+    totalFee: 1300 * 3,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -40,8 +40,8 @@ const tokens = [
     id: 2,
     classes: "XI",
     months: 4,
-    feePerSubject: 1250,
-    totalFee: 1250 * 4,
+    feePerSubject: 1300,
+    totalFee: 1300 * 4,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -54,7 +54,7 @@ const tokens = [
     id: 3,
     classes: "X (CBSE)",
     months: 3,
-    feePerSubject: 950,
+    feePerSubject: 1000,
     totalFee: 950 * 3,
     discount: 50,
     payment: "One-time payment",
@@ -68,7 +68,7 @@ const tokens = [
     id: 4,
     classes: "IX (CBSE)",
     months: 4,
-    feePerSubject: 950,
+    feePerSubject: 1000,
     totalFee: 950 * 4,
     discount: 50,
     payment: "One-time payment",
@@ -184,7 +184,7 @@ function GiftTokenDetails({
           <div className="relative pr-8">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold tracking-wide text-white/90">
               <Sparkles aria-hidden="true" size={14} />
-              Gift Token 5 • Crash Course
+              Gift Token 6 • Crash Course
             </span>
             <DialogHeader className="mt-4 gap-2 text-left">
               <DialogTitle className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
@@ -219,7 +219,7 @@ function GiftTokenDetails({
                   December Offer
                 </span>
                 <span className="mt-1 text-[12px] leading-4">
-                  Valid 30 November–6 December 2026
+                  Valid 7 December–13 December 2026
                 </span>
               </div>
             </div>
@@ -730,7 +730,7 @@ export function GiftTokenFees() {
         </h2>
         <div className="mt-1 flex flex-wrap items-center gap-2.5">
           <h3 className="text-base font-semibold tracking-tight text-brand-red sm:text-lg">
-            Gift Token 5
+            Gift Token 6
           </h3>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-amber-800">
             <Gift aria-hidden="true" size={14} />
@@ -771,7 +771,7 @@ export function GiftTokenFees() {
               </span>
               <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <CalendarDays aria-hidden="true" size={13} />
-                30 November–6 December 2026
+                7 December–13 December 2026
               </span>
               <span className="mt-3 flex flex-wrap items-start justify-between gap-2">
                 <span className="text-lg font-bold tracking-tight">
@@ -912,7 +912,7 @@ export function GiftTokenFees() {
       </div>
 
       <p className="mt-8 rounded-xl border border-border bg-secondary/60 px-5 py-4 text-center text-sm font-medium leading-6 text-foreground">
-        December Offer under Gift Token 5 is valid from 30 November to 6 December 2026.
+        December Offer under Gift Token 6 is valid from 7 December to 13 December 2026.
       </p>
       <p className="mt-2 text-center font-serif text-sm font-bold leading-6 text-red-600" style={{ fontFamily: '"Times New Roman", Times, serif' }}>
         SAI ACADEMY reserves the right to amend the fees, offers, and related terms at any time.

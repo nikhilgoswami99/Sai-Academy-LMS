@@ -93,6 +93,11 @@ export const navigation = {
       url: "/teacher/results",
       icon: FileText,
     },
+    {
+      title: "Study Materials",
+      url: "/teacher/materials",
+      icon: BookOpen,
+    },
   ],
 
   student: [
