@@ -7,6 +7,7 @@ import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { signInWithIdentifier } from "@/lib/auth/login";
+import { toast } from "sonner";
 
 type LoginErrors = { identifier?: string; password?: string };
 
@@ -21,7 +22,6 @@ export function LoginForm({ onForgotPassword }: { onForgotPassword: () => void }
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<LoginErrors>({});
   const [loading, setLoading] = useState(false);
-  const [notice, setNotice] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,22 +32,25 @@ export function LoginForm({ onForgotPassword }: { onForgotPassword: () => void }
     else if (identifier.includes("@") && !validateEmail(identifier.trim())) nextErrors.identifier = "Enter a valid email address.";
     if (!password) nextErrors.password = "Enter your password.";
     setErrors(nextErrors);
-    setNotice("");
     if (Object.keys(nextErrors).length) return;
 
     setLoading(true);
+    const loadingToastId = toast.loading("Signing in…");
     try {
       const result = await signInWithIdentifier(identifier.trim(), password);
       if (!result.success) {
-        setNotice(result.message);
+        toast.error(result.message);
         return;
       }
 
+      toast.dismiss(loadingToastId);
+      toast.success("Signed in successfully.");
       router.replace(result.redirectTo);
       router.refresh();
     } catch {
-      setNotice("We could not complete sign-in. Please try again.");
+      toast.error("We could not complete sign-in. Please try again.");
     } finally {
+      toast.dismiss(loadingToastId);
       setLoading(false);
     }
   }
@@ -72,7 +75,6 @@ export function LoginForm({ onForgotPassword }: { onForgotPassword: () => void }
             onChange={(event) => {
               setIdentifier(event.target.value);
               setErrors((current) => ({ ...current, identifier: undefined }));
-              setNotice("");
             }}
             aria-invalid={Boolean(errors.identifier)}
             aria-describedby={errors.identifier ? "login-identifier-error" : undefined}
@@ -103,7 +105,6 @@ export function LoginForm({ onForgotPassword }: { onForgotPassword: () => void }
               onChange={(event) => {
                 setPassword(event.target.value);
                 setErrors((current) => ({ ...current, password: undefined }));
-                setNotice("");
               }}
               aria-invalid={Boolean(errors.password)}
               aria-describedby={errors.password ? "login-password-error" : undefined}
@@ -121,8 +122,6 @@ export function LoginForm({ onForgotPassword }: { onForgotPassword: () => void }
           </div>
           {errors.password && <p id="login-password-error" className="text-sm text-destructive" role="alert">{errors.password}</p>}
         </div>
-
-        {notice && <p className="rounded-lg border border-border bg-muted p-3 text-sm leading-5 text-muted-foreground" role="status">{notice}</p>}
 
         <Button type="submit" disabled={loading} className="h-11 w-full text-sm font-semibold">
           {loading && <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />}

@@ -7,17 +7,16 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MATERIAL_ACCEPT, materialMetadataSchema, validateMaterialFile } from "@/lib/validation/material";
-
-export type MaterialClassOption = { id: string; label: string; batches: { id: string; label: string }[] };
+import type { MaterialClassOption } from "@/lib/teacher/material-data";
 
 function formatSize(bytes: number) {
   return bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function UploadMaterialDialog({ classes, subjects }: { classes: MaterialClassOption[]; subjects: string[] }) {
+export function UploadMaterialDialog({ classes }: { classes: MaterialClassOption[] }) {
   const [open, setOpen] = useState(false);
   const [classId, setClassId] = useState("");
-  const [subject, setSubject] = useState("");
+  const [subjectId, setSubjectId] = useState("");
   const [visibility, setVisibility] = useState<"class" | "batch">("class");
   const [batchId, setBatchId] = useState("");
   const [title, setTitle] = useState("");
@@ -27,11 +26,27 @@ export function UploadMaterialDialog({ classes, subjects }: { classes: MaterialC
   const [fileError, setFileError] = useState("");
   const [formError, setFormError] = useState("");
   const [attempted, setAttempted] = useState(false);
-  const availableBatches = useMemo(() => classes.find((item) => item.id === classId)?.batches ?? [], [classes, classId]);
+  const selectedClass = useMemo(() => classes.find((item) => item.id === classId), [classes, classId]);
+  const availableSubjects = selectedClass?.subjects ?? [];
+  const selectedSubject = availableSubjects.find((item) => item.id === subjectId);
+  const availableBatches = selectedSubject?.batches ?? [];
+  const availableVisibilities = [
+    ...(selectedSubject?.classWideAllowed ? ["class"] : []),
+    ...(availableBatches.length ? ["batch"] : []),
+  ] as ("class" | "batch")[];
 
   function selectClass(value: string | null) {
     setClassId(value ?? "");
+    setSubjectId("");
     setBatchId("");
+    setVisibility("class");
+  }
+  function selectSubject(value: string | null) {
+    const nextId = value ?? "";
+    const nextSubject = availableSubjects.find((item) => item.id === nextId);
+    setSubjectId(nextId);
+    setBatchId("");
+    setVisibility(nextSubject?.classWideAllowed ? "class" : "batch");
   }
   function selectFile(selected: File | null) {
     setFile(selected);
@@ -41,11 +56,14 @@ export function UploadMaterialDialog({ classes, subjects }: { classes: MaterialC
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAttempted(true);
-    const parsed = materialMetadataSchema.safeParse({ classId, subject, visibility, batchId, title, description, type });
+    const parsed = materialMetadataSchema.safeParse({ classId, subject: subjectId, visibility, batchId, title, description, type });
     if (!parsed.success) {
       setFormError(parsed.error.issues[0]?.message ?? "Check the required fields.");
       return;
     }
+    if (!selectedClass || !selectedSubject) { setFormError("Select a subject assigned to this class."); return; }
+    if (visibility === "class" && !selectedSubject.classWideAllowed) { setFormError("Class-wide materials require a direct class assignment."); return; }
+    if (visibility === "batch" && !availableBatches.some((item) => item.id === batchId)) { setFormError("Select a batch assigned to teach this subject."); return; }
     if (!file) { setFormError("Choose a file to continue."); return; }
     const invalidFile = validateMaterialFile(file);
     if (invalidFile) { setFileError(invalidFile); setFormError(invalidFile); return; }
@@ -53,18 +71,19 @@ export function UploadMaterialDialog({ classes, subjects }: { classes: MaterialC
   }
 
   return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger render={<Button disabled={classes.length === 0 || subjects.length === 0} />}><Upload aria-hidden="true" />Upload Material</DialogTrigger>
+    <DialogTrigger render={<Button disabled={classes.length === 0} />}><Upload aria-hidden="true" />Upload Material</DialogTrigger>
     <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
       <DialogHeader><DialogTitle>Upload study material</DialogTitle><DialogDescription>Share a file with one of your assigned classes or batches. Secure upload will be enabled when the server action is available.</DialogDescription></DialogHeader>
       <form className="space-y-4" onSubmit={submit} noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Class" error={attempted && !classId ? "Select a class." : ""}><Select value={classId || null} onValueChange={selectClass}><SelectTrigger className="w-full"><SelectValue placeholder="Select assigned class" /></SelectTrigger><SelectContent>{classes.map((item) => <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>)}</SelectContent></Select></Field>
-          <Field label="Subject" error={attempted && !subject ? "Select a subject." : ""}><Select value={subject || null} onValueChange={(value) => setSubject(value ?? "")}><SelectTrigger className="w-full"><SelectValue placeholder="Select assigned subject" /></SelectTrigger><SelectContent>{subjects.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></Field>
+          <Field label="Subject" error={attempted && !subjectId ? "Select a subject." : ""}><Select value={subjectId || null} onValueChange={selectSubject}><SelectTrigger className="w-full" disabled={!classId}><SelectValue placeholder={classId ? "Select assigned subject" : "Select a class first"} /></SelectTrigger><SelectContent>{availableSubjects.map((item) => <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>)}</SelectContent></Select></Field>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Visibility"><Select value={visibility} onValueChange={(value) => { const next = value === "batch" ? "batch" : "class"; setVisibility(next); if (next === "class") setBatchId(""); }}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="class">Class-wide</SelectItem><SelectItem value="batch">Specific batch</SelectItem></SelectContent></Select></Field>
+          <Field label="Visibility"><Select value={availableVisibilities.includes(visibility) ? visibility : null} onValueChange={(value) => { const next = value === "batch" ? "batch" : "class"; setVisibility(next); if (next === "class") setBatchId(""); }}><SelectTrigger className="w-full" disabled={!selectedSubject || availableVisibilities.length === 0}><SelectValue placeholder="Select visibility" /></SelectTrigger><SelectContent>{availableVisibilities.map((item) => <SelectItem key={item} value={item}>{item === "class" ? "Class-wide" : "Specific batch"}</SelectItem>)}</SelectContent></Select></Field>
           {visibility === "batch" && <Field label="Batch" error={attempted && !batchId ? "Select a batch." : ""}><Select value={batchId || null} onValueChange={(value) => setBatchId(value ?? "")}><SelectTrigger className="w-full"><SelectValue placeholder="Select assigned batch" /></SelectTrigger><SelectContent>{availableBatches.map((item) => <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>)}</SelectContent></Select></Field>}
         </div>
+        {classId && availableSubjects.length === 0 && <p role="status" className="text-sm text-muted-foreground">No active subjects are assigned to you for this class and academic year.</p>}
         {visibility === "batch" && availableBatches.length === 0 && <p className="text-sm text-muted-foreground">No assigned batches are available for this class.</p>}
         <Field label="Title" error={attempted && !title.trim() ? "Enter a title." : ""}><Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} required /></Field>
         <Field label="Description (optional)"><textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={3} className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50" /></Field>

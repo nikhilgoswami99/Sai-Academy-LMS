@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, type FieldPath } from "react-hook-form";
 import { Plus, LoaderCircle } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { getStudentAdmissionOptions, createStudentAdmission, type AdmissionOption } from "@/app/(dashboard)/admin/students/actions";
+import { getStudentAdmissionOptions, getStudentAdmissionSubjects, createStudentAdmission, type AdmissionOption } from "@/app/(dashboard)/admin/students/actions";
 import { studentAdmissionSchema, type StudentAdmissionFormInput, type StudentAdmissionInput } from "@/lib/validation/student";
 
 type Options = { classes: AdmissionOption[]; boards: AdmissionOption[]; academicYears: AdmissionOption[] };
@@ -22,16 +23,53 @@ export function CreateStudentDialog() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<Options | null>(null);
+  const [subjectOptions, setSubjectOptions] = useState<AdmissionOption[]>([]);
+  const [loadingSubjects, setLoadingSubjects] = useState(false);
+  const [subjectOptionsError, setSubjectOptionsError] = useState("");
   const [optionsError, setOptionsError] = useState("");
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState<{ tone: "error" | "success"; text: string } | null>(null);
-  const [createdRollNumber, setCreatedRollNumber] = useState("");
   const optionsRequest = useRef(0);
-  const { register, handleSubmit, reset, setError, formState: { errors } } = useForm<StudentAdmissionFormInput, unknown, StudentAdmissionInput>({
+  const subjectOptionsRequest = useRef(0);
+  const { register, handleSubmit, reset, setError, setValue, getValues, getFieldState, clearErrors, watch, formState: { errors } } = useForm<StudentAdmissionFormInput, unknown, StudentAdmissionInput>({
     resolver: zodResolver(studentAdmissionSchema),
-    defaultValues: { fullName: "", studentContact: "", schoolName: "", classId: "", boardId: "", academicYearId: "", cityCode: "", learningMode: undefined, admissionDate: localDate() },
+    defaultValues: { fullName: "", studentContact: "", schoolName: "", classId: "", boardId: "", academicYearId: "", classSubjectIds: [], cityCode: "", learningMode: undefined, admissionDate: localDate() },
   });
+  const selectedBoardId = watch("boardId");
+  const selectedClassId = watch("classId");
+  const selectedAcademicYearId = watch("academicYearId");
+  const selectedClassSubjectIds = watch("classSubjectIds") ?? [];
+
+  async function loadSubjectOptions(boardId: string, classId: string, academicYearId: string) {
+    const requestId = ++subjectOptionsRequest.current;
+    setValue("classSubjectIds", [], { shouldDirty: true, shouldValidate: true });
+    clearErrors("classSubjectIds");
+    setSubjectOptions([]);
+    setSubjectOptionsError("");
+    if (!boardId || !classId || !academicYearId) {
+      setLoadingSubjects(false);
+      return;
+    }
+    setLoadingSubjects(true);
+    try {
+      const result = await getStudentAdmissionSubjects({ boardId, classId, academicYearId });
+      if (requestId !== subjectOptionsRequest.current) return;
+      if (result.success) setSubjectOptions(result.subjects);
+      else setSubjectOptionsError(result.message);
+    } catch {
+      if (requestId === subjectOptionsRequest.current) setSubjectOptionsError("Available subjects could not be loaded. Check your connection and try again.");
+    } finally {
+      if (requestId === subjectOptionsRequest.current) setLoadingSubjects(false);
+    }
+  }
+
+  function updateAdmissionScope(name: "boardId" | "classId" | "academicYearId", event: React.ChangeEvent<HTMLSelectElement>) {
+    setValue(name, event.currentTarget.value, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
+    const boardId = name === "boardId" ? event.currentTarget.value : getValues("boardId");
+    const classId = name === "classId" ? event.currentTarget.value : getValues("classId");
+    const academicYearId = name === "academicYearId" ? event.currentTarget.value : getValues("academicYearId");
+    void loadSubjectOptions(boardId, classId, academicYearId);
+  }
 
   function loadOptions() {
     const requestId = ++optionsRequest.current;
@@ -55,27 +93,46 @@ export function CreateStudentDialog() {
 
   async function submit(values: StudentAdmissionInput) {
     setSubmitting(true);
-    setNotice(null);
-    setCreatedRollNumber("");
+    const loadingToastId = toast.loading("Creating student admission…");
+    let loadingToastDismissed = false;
+    const dismissLoadingToast = () => {
+      if (loadingToastDismissed) return;
+      toast.dismiss(loadingToastId);
+      loadingToastDismissed = true;
+    };
+
     try {
       const result = await createStudentAdmission(values);
+      dismissLoadingToast();
       if (!result.success) {
         if (result.fieldErrors) {
           for (const [name, messages] of Object.entries(result.fieldErrors)) {
             if (messages?.[0]) setError(name as FieldPath<StudentAdmissionInput>, { type: "server", message: messages[0] });
           }
+          return;
         }
-        setNotice({ tone: "error", text: result.message });
+        if (result.code === "admission_outcome_uncertain") {
+          toast.warning(result.message, { duration: 10000 });
+        } else {
+          toast.error(result.message);
+        }
         return;
       }
 
-      setCreatedRollNumber(result.rollNumber);
-      setNotice({ tone: "success", text: "Student admission completed successfully." });
+      toast.success(result.rollNumber
+        ? `Student admission completed successfully. Roll number: ${result.rollNumber}`
+        : "Student admission completed successfully.");
       router.refresh();
-      reset({ fullName: "", studentContact: "", schoolName: "", classId: "", boardId: "", academicYearId: "", cityCode: "", learningMode: undefined, admissionDate: localDate() });
+      reset({ fullName: "", studentContact: "", schoolName: "", classId: "", boardId: "", academicYearId: "", classSubjectIds: [], cityCode: "", learningMode: undefined, admissionDate: localDate() });
+      subjectOptionsRequest.current += 1;
+      setSubjectOptions([]);
+      setLoadingSubjects(false);
+      setSubjectOptionsError("");
     } catch {
-      setNotice({ tone: "error", text: "The request could not be confirmed. Check with the academy administrator before retrying." });
+      dismissLoadingToast();
+      toast.warning("The admission result could not be confirmed. Do not submit this admission again yet. Ask the academy administrator to verify whether it completed.", { duration: 10000 });
     } finally {
+      dismissLoadingToast();
       setSubmitting(false);
     }
   }
@@ -85,18 +142,18 @@ export function CreateStudentDialog() {
     if (nextOpen) loadOptions();
     if (!nextOpen) {
       optionsRequest.current += 1;
+      subjectOptionsRequest.current += 1;
       setLoadingOptions(false);
-      setNotice(null);
-      setCreatedRollNumber("");
+      setLoadingSubjects(false);
     }
   }
 
   const blocked = loadingOptions || submitting || !options || Boolean(optionsError);
   const field = <T extends FieldPath<StudentAdmissionInput>>(name: T) => ({
     ...register(name),
-    "aria-invalid": Boolean(errors[name]),
+    "aria-invalid": Boolean(getFieldState(name).error),
   });
-  const message = <T extends FieldPath<StudentAdmissionInput>>(name: T) => errors[name]?.message as string | undefined;
+  const message = <T extends FieldPath<StudentAdmissionInput>>(name: T) => getFieldState(name).error?.message as string | undefined;
   const selectClass = "h-9 w-full rounded-md border border-input bg-background px-3 text-sm";
 
   return (
@@ -110,11 +167,6 @@ export function CreateStudentDialog() {
 
         {loadingOptions && <p className="rounded-lg border p-3 text-sm text-muted-foreground" role="status">Loading classes, boards, academic years, and the active Crash Course…</p>}
         {optionsError && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">{optionsError}</p>}
-        {notice && <div className={`rounded-lg border p-3 text-sm ${notice.tone === "success" ? "border-green-600/30 bg-green-50 text-green-900" : "border-destructive/30 bg-destructive/5 text-destructive"}`} role={notice.tone === "success" ? "status" : "alert"}>
-          <p>{notice.text}</p>
-          {createdRollNumber && <p className="mt-2 text-lg font-bold">Generated roll number: <span className="font-mono">{createdRollNumber}</span></p>}
-        </div>}
-
         <form className="space-y-6" onSubmit={handleSubmit(submit)} noValidate>
           <Section title="Student details">
             <Field label="Full name" error={message("fullName")}><Input {...field("fullName")} autoComplete="name" placeholder="Student full name" /></Field>
@@ -123,9 +175,21 @@ export function CreateStudentDialog() {
           </Section>
 
           <Section title="Academic and admission details">
-            <Field label="Class" error={message("classId")}><select {...field("classId")} className={selectClass}><option value="">Select class</option>{options?.classes.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
-            <Field label="Board" error={message("boardId")}><select {...field("boardId")} className={selectClass}><option value="">Select board</option>{options?.boards.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
-            <Field label="Academic year" error={message("academicYearId")}><select {...field("academicYearId")} className={selectClass}><option value="">Select academic year</option>{options?.academicYears.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
+            <Field label="Class" error={message("classId")}><select {...register("classId", { onChange: (event) => updateAdmissionScope("classId", event) })} aria-invalid={Boolean(errors.classId)} className={selectClass}><option value="">Select class</option>{options?.classes.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
+            <Field label="Board" error={message("boardId")}><select {...register("boardId", { onChange: (event) => updateAdmissionScope("boardId", event) })} aria-invalid={Boolean(errors.boardId)} className={selectClass}><option value="">Select board</option>{options?.boards.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
+            <Field label="Academic year" error={message("academicYearId")}><select {...register("academicYearId", { onChange: (event) => updateAdmissionScope("academicYearId", event) })} aria-invalid={Boolean(errors.academicYearId)} className={selectClass}><option value="">Select academic year</option>{options?.academicYears.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
+            {selectedBoardId && selectedClassId && selectedAcademicYearId && <div className="space-y-2 sm:col-span-2">
+              <p className="text-sm font-medium">Subjects</p>
+              {loadingSubjects && <p className="text-sm text-muted-foreground" role="status">Loading available subjects…</p>}
+              {subjectOptionsError && <p className="text-sm text-destructive" role="alert">{subjectOptionsError}</p>}
+              {!loadingSubjects && !subjectOptionsError && subjectOptions.length === 0 && <p className="text-sm text-muted-foreground" role="status">No active subjects are configured for this board, class, and academic year.</p>}
+              {subjectOptions.length > 0 && <div className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">{subjectOptions.map((subject) => <label key={subject.id} className="flex items-center gap-2 text-sm"><input type="checkbox" value={subject.id} checked={selectedClassSubjectIds.includes(subject.id)} onChange={(event) => {
+                const next = event.target.checked ? [...selectedClassSubjectIds, subject.id] : selectedClassSubjectIds.filter((id) => id !== subject.id);
+                setValue("classSubjectIds", next, { shouldDirty: true, shouldValidate: true });
+                clearErrors("classSubjectIds");
+              }} />{subject.label}</label>)}</div>}
+              {errors.classSubjectIds?.message && <p className="text-xs text-destructive" role="alert">{errors.classSubjectIds.message}</p>}
+            </div>}
             <Field label="Admission date" error={message("admissionDate")}><Input {...field("admissionDate")} type="date" /></Field>
             <Field label="City code" error={message("cityCode")}><Input {...field("cityCode")} maxLength={3} placeholder="DEL" onChange={(event) => { event.target.value = event.target.value.toUpperCase(); void field("cityCode").onChange(event); }} /></Field>
             <Field label="Learning mode" error={message("learningMode")}><select {...field("learningMode")} className={selectClass}><option value="">Select learning mode</option><option value="online">Online</option><option value="offline">Offline</option></select></Field>

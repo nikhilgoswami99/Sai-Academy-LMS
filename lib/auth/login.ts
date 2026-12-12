@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getStudentAuthEmail } from "@/lib/auth/student-auth-migration.mjs";
 
 export type LoginResult =
-  | { success: true; redirectTo: "/admin" | "/student" | "/teacher" }
+  | { success: true; redirectTo: "/admin" | "/student" | "/student/change-password" | "/teacher" }
   | { success: false; message: string };
 
 type StudentIdentity = { studentId: string; profileId: string };
@@ -185,7 +185,13 @@ async function signInWithRollNumber(
     return { success: false, message: genericLoginFailure };
   }
 
-  return { success: true, redirectTo: "/student" };
+  const { data: profile, error: profileError } = await admin
+    .from("profiles").select("must_change_password").eq("id", signedIn.user.id).maybeSingle();
+  if (profileError || !profile) {
+    await supabase.auth.signOut();
+    return { success: false, message: genericLoginFailure };
+  }
+  return { success: true, redirectTo: profile.must_change_password === true ? "/student/change-password" : "/student" };
 }
 
 export async function signInWithIdentifier(

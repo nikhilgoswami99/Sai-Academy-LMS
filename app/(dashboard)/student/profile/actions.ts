@@ -73,10 +73,13 @@ export async function changeStudentPassword(input: unknown) {
     if (error || !user) return { success: false as const, message: "Sign in to change your password." };
 
     const admin = createAdminClient();
-    const { data: profile, error: profileError } = await admin.from("profiles").select("status").eq("id", user.id).maybeSingle();
+    const { data: profile, error: profileError } = await admin.from("profiles").select("status,must_change_password").eq("id", user.id).maybeSingle();
     const { data: assignments, error: assignmentError } = await admin.from("user_roles").select("role_id").eq("user_id", user.id);
     if (profileError || assignmentError || profile?.status !== "active" || !assignments?.length) {
       return { success: false as const, message: "This account is not authorized to change a student password." };
+    }
+    if (profile.must_change_password === true) {
+      return { success: false as const, message: "Use the required password-change page before accessing your student profile." };
     }
     const { data: roles, error: rolesError } = await admin.from("roles").select("name").in("id", assignments.map(({ role_id }) => role_id));
     if (rolesError || !roles?.some(({ name }) => name === "student")) {

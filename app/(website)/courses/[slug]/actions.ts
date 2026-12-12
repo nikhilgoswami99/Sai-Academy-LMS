@@ -63,11 +63,19 @@ export async function saveEnrollmentRequest(input: unknown) {
       signal: AbortSignal.timeout(12_000),
     });
     const result: unknown = await response.json();
-    if (!response.ok || !result || typeof result !== "object" || (result as { ok?: unknown }).ok !== true) {
+    if (!response.ok) {
+      return response.status >= 500
+        ? { success: false as const, code: "outcome_uncertain" as const, message: "We couldn't confirm whether the enrollment details were saved. Contact the academy before submitting them again." }
+        : { success: false as const, message: "The enrollment service rejected the details. Check them and contact the academy if the problem continues." };
+    }
+    if (!result || typeof result !== "object" || typeof (result as { ok?: unknown }).ok !== "boolean") {
+      return { success: false as const, code: "outcome_uncertain" as const, message: "We couldn't confirm whether the enrollment details were saved. Contact the academy before submitting them again." };
+    }
+    if ((result as { ok: boolean }).ok !== true) {
       return { success: false as const, message: "We couldn't save the enrollment details. Please retry or contact the academy." };
     }
     return { success: true as const };
   } catch {
-    return { success: false as const, message: "We couldn't reach the enrollment form service. Please retry or contact the academy." };
+    return { success: false as const, code: "outcome_uncertain" as const, message: "We couldn't confirm whether the enrollment details were saved. Contact the academy before submitting them again." };
   }
 }

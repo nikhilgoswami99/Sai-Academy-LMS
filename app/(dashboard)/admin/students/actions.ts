@@ -11,6 +11,9 @@ export type AdmissionOption = { id: string; label: string };
 export type StudentAdmissionOptionsResult =
   | { success: true; classes: AdmissionOption[]; boards: AdmissionOption[]; academicYears: AdmissionOption[] }
   | { success: false; message: string };
+export type StudentAdmissionSubjectResult =
+  | { success: true; subjects: AdmissionOption[] }
+  | { success: false; message: string };
 
 export type CreateStudentAdmissionResult =
   | { success: true; studentId: string; rollNumber: string }
@@ -54,14 +57,19 @@ function isActive(row: Row): boolean {
 function courseName(row: Row): string {
   return [row.name, row.course_name, row.title].find((value): value is string => typeof value === "string") ?? "";
 }
-function getAdmissionResult(data: unknown): { studentId: string; rollNumber: string } | null {
-  const row = Array.isArray(data) ? data[0] : data;
+function getAdmissionResult(data: unknown, expectedSubjectCount: number, expectedProfileId: string): { studentId: string; rollNumber: string } | null {
+  const row = Array.isArray(data) ? (data.length === 1 ? data[0] : null) : data;
   if (!row || typeof row !== "object") return null;
   const record = row as Record<string, unknown>;
-  const studentId = record.student_id ?? record.studentId ?? record.id;
-  const rollNumber = record.roll_number ?? record.student_roll_number ?? record.rollNumber;
-  return typeof studentId === "string" && typeof rollNumber === "string" && rollNumber.trim()
-    ? { studentId, rollNumber }
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const { student_id: studentId, student_enrollment_id: enrollmentId, profile_id: profileId, roll_number: rollNumber, subject_count: subjectCount } = record;
+  return record.success === true &&
+    typeof studentId === "string" && uuid.test(studentId) &&
+    typeof enrollmentId === "string" && uuid.test(enrollmentId) &&
+    typeof profileId === "string" && uuid.test(profileId) && profileId === expectedProfileId &&
+    typeof rollNumber === "string" && Boolean(rollNumber.trim()) &&
+    typeof subjectCount === "number" && Number.isInteger(subjectCount) && subjectCount >= 0 && subjectCount === expectedSubjectCount
+    ? { studentId, rollNumber: rollNumber.trim() }
     : null;
 }
 async function removeCreatedAuthUser(admin: ReturnType<typeof createAdminClient>, userId: string): Promise<boolean> {
@@ -234,32 +242,111 @@ export async function getAdminDashboardSummary(): Promise<AdminDashboardSummary>
   if (!auth.success) {
     return { success: false, message: auth.message, activeStudents: null, currentYearStudents: null, classCounts: [], activeTeachers: null, crashCourseEnrollments: null };
   }
-  const result = await getAdminStudents();
-  if (!result.success) {
-    return { success: false, message: result.message, activeStudents: null, currentYearStudents: null, classCounts: [], activeTeachers: null, crashCourseEnrollments: null };
-  }
-  const activeStudents = result.students.filter((student) => student.accountStatus.toLowerCase() === "active" && student.admissionStatus.toLowerCase() === "active");
-  const currentYearStudents = activeStudents.filter((student) => student.currentYear);
-  const classCounts = new Map<string, number>();
-  for (const student of currentYearStudents) {
-    const label = student.className || "Class not set";
-    classCounts.set(label, (classCounts.get(label) ?? 0) + 1);
-  }
-  let activeTeachers: number | null = null;
   try {
-    const { data, error } = await auth.admin.from("teachers").select("*");
-    if (!error) activeTeachers = asRows(data).filter((row) => row.is_active === true || row.active === true || String(row.status ?? "").toLowerCase() === "active").length;
+    const profilesResult = await auth.admin.from("profiles").select("id,status").ilike("status", "active");
+    if (profilesResult.error) {
+      return { success: false, message: "Dashboard records could not be loaded from Supabase. Check the server key and table access, then try again.", activeStudents: null, currentYearStudents: null, classCounts: [], activeTeachers: null, crashCourseEnrollments: null };
+    }
+
+    const activeProfiles = asRows(profilesResult.data);
+    const profileIds = activeProfiles.flatMap((profile) => typeof profile.id === "string" ? [profile.id] : []);
+    const [studentsResult, yearsResult, teachersResult] = await Promise.all([
+      profileIds.length
+        ? auth.admin.from("students").select("id,profile_id").in("profile_id", profileIds)
+        : Promise.resolve({ data: [], error: null }),
+      auth.admin.from("academic_years").select("id,is_current").eq("is_current", true),
+      auth.admin.from("teachers").select("status"),
+    ]);
+    if (studentsResult.error || yearsResult.error) {
+      return { success: false, message: "Dashboard records could not be loaded from Supabase. Check the server key and table access, then try again.", activeStudents: null, currentYearStudents: null, classCounts: [], activeTeachers: null, crashCourseEnrollments: null };
+    }
+
+    const students = asRows(studentsResult.data);
+    const studentIds = students.flatMap((student) => typeof student.id === "string" ? [student.id] : []);
+    const enrollmentsResult = studentIds.length
+      ? await auth.admin.from("student_enrollments").select("id,student_id,academic_year_id,status,admission_date,created_at,class_id,class_name,course_id").in("student_id", studentIds)
+      : { data: [], error: null };
+    if (enrollmentsResult.error) {
+      return { success: false, message: "Dashboard enrollment records could not be loaded from Supabase. Check the server key and table access, then try again.", activeStudents: null, currentYearStudents: null, classCounts: [], activeTeachers: null, crashCourseEnrollments: null };
+    }
+
+    const enrollments = asRows(enrollmentsResult.data);
+    const currentYearIds = new Set(asRows(yearsResult.data).map((row) => String(row.id)));
+    const activeStudents = students.flatMap((student) => {
+      const id = String(student.id ?? "");
+      const enrollment = studentEnrollmentFor(id, enrollments, currentYearIds);
+      return textValue(enrollment, "status").toLowerCase() === "active"
+        ? [{ student, id, enrollment }]
+        : [];
+    });
+    const currentYearStudents = activeStudents.filter(({ enrollment }) => currentYearIds.has(String(enrollment?.academic_year_id)));
+
+    const classIds = [...new Set(currentYearStudents.map(({ enrollment }) => enrollment?.class_id)
+      .filter((id): id is string => typeof id === "string"))];
+    const currentStudentIds = currentYearStudents.map(({ id }) => id);
+    const currentEnrollmentIds = [...new Set(currentYearStudents.map(({ enrollment }) => enrollment?.id)
+      .filter((id): id is string => typeof id === "string"))];
+    const courseEnrollmentFilters = [`student_id.in.(${currentStudentIds.join(",")})`];
+    if (currentEnrollmentIds.length) {
+      courseEnrollmentFilters.push(`student_enrollment_id.in.(${currentEnrollmentIds.join(",")})`);
+      courseEnrollmentFilters.push(`enrollment_id.in.(${currentEnrollmentIds.join(",")})`);
+    }
+    const [classesResult, courseEnrollmentsResult] = await Promise.all([
+      classIds.length
+        ? auth.admin.from("classes").select("id,name,class_name").in("id", classIds)
+        : Promise.resolve({ data: [], error: null }),
+      currentStudentIds.length
+        ? auth.admin.from("course_enrollments").select("student_id,student_enrollment_id,enrollment_id,course_id,course_name").or(
+            courseEnrollmentFilters.join(","),
+          )
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (classesResult.error || courseEnrollmentsResult.error) {
+      return { success: false, message: "Dashboard class and course records could not be loaded. Check the server key and table access, then try again.", activeStudents: null, currentYearStudents: null, classCounts: [], activeTeachers: null, crashCourseEnrollments: null };
+    }
+    const classes = asRows(classesResult.data);
+    const courseEnrollments = asRows(courseEnrollmentsResult.data);
+    const summaryStudents = currentYearStudents.map(({ student, id, enrollment }) => ({
+      student,
+      enrollment,
+      courseEnrollment: courseEnrollmentFor(id, enrollment, courseEnrollments),
+    }));
+    const courseIds = [...new Set(summaryStudents.map(({ enrollment, courseEnrollment }) => courseEnrollment?.course_id ?? enrollment?.course_id)
+      .filter((id): id is string => typeof id === "string"))];
+    const coursesResult = courseIds.length
+      ? await auth.admin.from("courses").select("id,name,course_name,title").in("id", courseIds)
+      : { data: [], error: null };
+    if (coursesResult.error) {
+      return { success: false, message: "Dashboard course records could not be loaded. Check the server key and table access, then try again.", activeStudents: null, currentYearStudents: null, classCounts: [], activeTeachers: null, crashCourseEnrollments: null };
+    }
+
+    const courses = asRows(coursesResult.data);
+    const classCounts = new Map<string, number>();
+    for (const { enrollment } of summaryStudents) {
+      const classRow = relatedRow(classes, enrollment?.class_id);
+      const label = textValue(classRow, "name", "class_name", "code", "label") || textValue(enrollment, "class_name") || "Class not set";
+      classCounts.set(label, (classCounts.get(label) ?? 0) + 1);
+    }
+    const activeTeachers = teachersResult.error
+      ? null
+      : asRows(teachersResult.data).filter((row) => String(row.status ?? "").toLowerCase() === "active").length;
+    const crashCourseEnrollments = summaryStudents.filter(({ enrollment, courseEnrollment }) => {
+      const courseId = courseEnrollment?.course_id ?? enrollment?.course_id;
+      const name = textValue(relatedRow(courses, courseId), "name", "course_name", "title") || textValue(courseEnrollment, "course_name");
+      return name.toLowerCase().includes("crash course");
+    }).length;
+
+    return {
+      success: true,
+      activeStudents: activeStudents.length,
+      currentYearStudents: currentYearStudents.length,
+      classCounts: [...classCounts.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([className, count]) => ({ className, count })),
+      activeTeachers,
+      crashCourseEnrollments,
+    };
   } catch {
-    activeTeachers = null;
+    return { success: false, message: "Dashboard records could not be loaded. Check the Supabase server configuration and try again.", activeStudents: null, currentYearStudents: null, classCounts: [], activeTeachers: null, crashCourseEnrollments: null };
   }
-  return {
-    success: true,
-    activeStudents: activeStudents.length,
-    currentYearStudents: currentYearStudents.length,
-    classCounts: [...classCounts.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([className, count]) => ({ className, count })),
-    activeTeachers,
-    crashCourseEnrollments: currentYearStudents.filter((student) => student.courseName.toLowerCase().includes("crash course")).length,
-  };
 }
 
 export async function updateAdminStudent(studentIdInput: unknown, submitted: unknown) {
@@ -332,6 +419,44 @@ export async function setAdminStudentActive(studentIdInput: unknown, active: unk
     return { success: true as const };
   } catch {
     return { success: false as const, message: "Account status could not be updated. Check the Supabase server configuration and try again." };
+  }
+}
+
+export async function resetStudentPassword(input: { studentId: unknown; password: unknown; confirmation: unknown }) {
+  const auth = await getSuperAdminContext();
+  if (!auth.success) return { success: false as const, message: auth.message };
+  if (!input || typeof input.studentId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.studentId)) {
+    return { success: false as const, message: "Select a valid student record." };
+  }
+  if (typeof input.password !== "string" || typeof input.confirmation !== "string" || input.password.length < 8 || input.password.length > 1024) {
+    return { success: false as const, message: "Temporary password must be between 8 and 1024 characters." };
+  }
+  if (input.password !== input.confirmation) return { success: false as const, message: "The temporary password and confirmation do not match." };
+
+  try {
+    const { data: student, error: studentError } = await auth.admin.from("students").select("profile_id").eq("id", input.studentId).maybeSingle();
+    if (studentError) return { success: false as const, message: "Student record could not be verified." };
+    if (!student) return { success: false as const, message: "Student record was not found." };
+    if (typeof student.profile_id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(student.profile_id)) {
+      return { success: false as const, message: "This student has no valid linked profile." };
+    }
+    const profileId = student.profile_id;
+    const { data: profile, error: profileError } = await auth.admin.from("profiles").select("id,status").eq("id", profileId).maybeSingle();
+    if (profileError || profile?.id !== profileId) return { success: false as const, message: "The linked student profile could not be verified." };
+    if (String(profile.status ?? "").toLowerCase() !== "active") return { success: false as const, message: "The linked student profile is inactive." };
+    const { data: assignments, error: assignmentsError } = await auth.admin.from("user_roles").select("role_id").eq("user_id", profileId);
+    if (assignmentsError || !assignments?.length) return { success: false as const, message: "The linked profile does not have the student role." };
+    const { data: roles, error: rolesError } = await auth.admin.from("roles").select("name").in("id", assignments.map((role) => role.role_id));
+    if (rolesError || !roles?.some((role) => role.name === "student")) return { success: false as const, message: "The linked profile does not have the student role." };
+
+    const { error: passwordError } = await auth.admin.auth.admin.updateUserById(profileId, { password: input.password });
+    if (passwordError) return { success: false as const, message: "The student password could not be reset." };
+    const { data: updatedProfile, error: flagError } = await auth.admin.from("profiles").update({ must_change_password: true }).eq("id", profileId).select("id").maybeSingle();
+    if (flagError || updatedProfile?.id !== profileId) return { success: false as const, passwordChanged: true as const, message: "The password was changed, but forced password-change enforcement could not be enabled. Contact support before the student signs in." };
+    revalidatePath("/admin/students");
+    return { success: true as const, message: "Password reset. The student must change it at next sign-in." };
+  } catch {
+    return { success: false as const, message: "The student password could not be reset. Check the server configuration and try again." };
   }
 }
 
@@ -432,6 +557,40 @@ export async function getStudentAdmissionOptions(): Promise<StudentAdmissionOpti
   }
 }
 
+export async function getStudentAdmissionSubjects(input: unknown): Promise<StudentAdmissionSubjectResult> {
+  const auth = await getAuthorizedAdminClient();
+  if (!auth.success) return { success: false, message: auth.message };
+  if (!input || typeof input !== "object") return { success: false, message: "Select a board, class, and academic year first." };
+  const selection = input as Record<string, unknown>;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (![selection.boardId, selection.classId, selection.academicYearId].every((value) => typeof value === "string" && uuid.test(value))) {
+    return { success: false, message: "Select a valid board, class, and academic year." };
+  }
+
+  try {
+    const { data, error } = await auth.admin.from("class_subjects")
+      .select("id,subjects!inner(name,status)")
+      .eq("board_id", selection.boardId as string)
+      .eq("class_id", selection.classId as string)
+      .eq("academic_year_id", selection.academicYearId as string)
+      .eq("status", "active")
+      .eq("subjects.status", "active");
+    if (error) return { success: false, message: "Available subjects could not be loaded. Check the class subject configuration and try again." };
+
+    const subjects = asRows(data).flatMap((row) => {
+      const joined = Array.isArray(row.subjects) ? row.subjects[0] : row.subjects;
+      if (!joined || typeof joined !== "object") return [];
+      const subject = joined as Row;
+      return typeof row.id === "string" && typeof subject.name === "string" && subject.status === "active"
+        ? [{ id: row.id, label: subject.name }]
+        : [];
+    });
+    return { success: true, subjects };
+  } catch {
+    return { success: false, message: "Available subjects could not be loaded. Check the server configuration and try again." };
+  }
+}
+
 export async function createStudentAdmission(submitted: unknown): Promise<CreateStudentAdmissionResult> {
   const auth = await getAuthorizedAdminClient();
   if (!auth.success) return auth;
@@ -453,6 +612,33 @@ export async function createStudentAdmission(submitted: unknown): Promise<Create
 
   try {
     admin = createAdminClient();
+    const selectedIds = admission.classSubjectIds;
+    if (new Set(selectedIds).size !== selectedIds.length) {
+      return { success: false, code: "invalid_input", message: "Remove duplicate subjects and try again.", fieldErrors: { classSubjectIds: ["Select each subject only once."] } };
+    }
+    const { data: mappings, error: mappingsError } = await admin.from("class_subjects")
+      .select("id,board_id,class_id,academic_year_id,status,subjects!inner(status)")
+      .in("id", selectedIds)
+      .eq("board_id", admission.boardId)
+      .eq("class_id", admission.classId)
+      .eq("academic_year_id", admission.academicYearId)
+      .eq("status", "active")
+      .eq("subjects.status", "active");
+    if (mappingsError) {
+      return { success: false, code: "options_unavailable", message: "Selected subjects could not be verified. No account was created." };
+    }
+    const validIds = new Set(asRows(mappings).flatMap((row) => {
+      const joined = Array.isArray(row.subjects) ? row.subjects[0] : row.subjects;
+      const subject = joined && typeof joined === "object" ? joined as Row : null;
+      return row.status === "active" && subject?.status === "active" && row.board_id === admission.boardId &&
+        row.class_id === admission.classId && row.academic_year_id === admission.academicYearId && typeof row.id === "string"
+        ? [row.id]
+        : [];
+    }));
+    if (validIds.size !== selectedIds.length || selectedIds.some((id) => !validIds.has(id))) {
+      return { success: false, code: "invalid_input", message: "One or more selected subjects are not active for this board, class, and academic year.", fieldErrors: { classSubjectIds: ["Reload the subject list and select valid subjects."] } };
+    }
+
     const { data: courses, error: coursesError } = await admin.from("courses").select("*");
     if (coursesError) {
       return { success: false, code: "options_unavailable", message: "The active Crash Course could not be verified. No account was created." };
@@ -486,18 +672,20 @@ export async function createStudentAdmission(submitted: unknown): Promise<Create
         success: false,
         code: "auth_creation_failed",
         message: cleanupSucceeded
-          ? "The student login identity could not be configured. No account was retained; check the internal email domain and try again."
-          : "The student login identity could not be configured and its unused account could not be removed. Contact the academy administrator.",
+          ? `The student login identity could not be configured${emailError.code ? ` (Auth error ${emailError.code})` : ""}. The unused account was removed; try again.`
+          : `The student login identity could not be configured${emailError.code ? ` (Auth error ${emailError.code})` : ""}, and cleanup failed. An unused Auth account may remain; contact the academy administrator before retrying.`,
       };
     }
 
     rpcStarted = true;
+    // This requires the deployed RPC to accept p_class_subject_ids.
     const { data: rpcData, error: rpcError, status: rpcStatus } = await admin.rpc("create_student_admission", {
       p_profile_id: authUserId,
       p_full_name: admission.fullName,
       p_student_contact: admission.studentContact,
       p_school_name: admission.schoolName,
       p_class_id: admission.classId,
+      p_class_subject_ids: admission.classSubjectIds,
       p_board_id: admission.boardId,
       p_academic_year_id: admission.academicYearId,
       p_course_id: activeCrashCourse.id,
@@ -527,23 +715,23 @@ export async function createStudentAdmission(submitted: unknown): Promise<Create
           success: false,
           code: "admission_failed",
           message: cleanupSucceeded
-            ? "Admission was rejected by the database. The unused login account was removed; correct the details and retry."
-            : "Admission was rejected, but the unused login account could not be removed. Contact the academy administrator before retrying.",
+            ? `Admission was rejected by the database (error ${rpcError.code}). The unused login account was removed; correct the details and retry.`
+            : `Admission was rejected by the database (error ${rpcError.code}), but Auth cleanup failed. An unused login account may remain; contact the academy administrator before retrying.`,
         };
       }
       return {
         success: false,
         code: "admission_outcome_uncertain",
-        message: "The admission response could not be confirmed. The login account was retained to avoid deleting a possibly admitted student. Do not retry; ask the academy administrator to check Supabase first.",
+        message: `The admission response could not be confirmed${rpcError.code ? ` (database error ${rpcError.code})` : ""}. The login account was retained because the admission may have committed. Do not retry; ask the academy administrator to reconcile the admission first.`,
       };
     }
 
-    const result = getAdmissionResult(rpcData);
+    const result = getAdmissionResult(rpcData, selectedIds.length, authUserId);
     if (!result) {
       return {
         success: false,
         code: "admission_outcome_uncertain",
-        message: "The database accepted the admission, but did not return a readable roll number. The login account was retained. Do not retry; ask the academy administrator to verify the admission in Supabase.",
+        message: "The admission RPC returned an invalid or incomplete response. The database may have committed the student and subject enrollments, so the login account was retained. Do not retry; ask the academy administrator to reconcile the admission before continuing.",
       };
     }
 
@@ -556,13 +744,17 @@ export async function createStudentAdmission(submitted: unknown): Promise<Create
     }
     return { success: true, ...result };
   } catch {
-    if (authUserId && admin && !rpcStarted) await removeCreatedAuthUser(admin, authUserId);
+    const cleanupSucceeded = authUserId && admin && !rpcStarted
+      ? await removeCreatedAuthUser(admin, authUserId)
+      : null;
     return {
       success: false,
       code: rpcStarted ? "admission_outcome_uncertain" : "auth_creation_failed",
       message: rpcStarted
-        ? "The admission response was interrupted. The login account was retained because the database may have committed. Do not retry; ask the academy administrator to check Supabase first."
-        : "The student login account could not be created. Check the Supabase configuration and try again.",
+        ? "The admission response was interrupted. The login account was retained because the database may have committed. Do not retry; ask the academy administrator to reconcile the admission first."
+        : cleanupSucceeded === false
+          ? "Admission setup failed before the database call, and Auth cleanup failed. An unused login account may remain; contact the academy administrator before retrying."
+          : "The student login account could not be created or configured. Any created unused account was removed; check the server configuration and try again.",
     };
   }
 }

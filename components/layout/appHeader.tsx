@@ -8,32 +8,35 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { signOut } from "@/lib/auth/logout";
+import { toast } from "sonner";
 
 export function AppHeader() {
   const router = useRouter();
   const logoutInProgress = useRef(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [logoutError, setLogoutError] = useState("");
 
   async function handleLogout() {
     if (logoutInProgress.current) return;
 
     logoutInProgress.current = true;
     setLoggingOut(true);
-    setLogoutError("");
+    const loadingToastId = toast.loading("Signing out…");
 
     try {
       const result = await signOut();
       if (!result.success) {
-        setLogoutError(result.message);
+        toast.error(result.message);
         return;
       }
 
+      toast.dismiss(loadingToastId);
+      toast.success("Signed out successfully.");
       router.replace("/");
       router.refresh();
     } catch {
-      setLogoutError("We could not sign you out. Please try again.");
+      toast.error("We could not sign you out. Please try again.");
     } finally {
+      toast.dismiss(loadingToastId);
       logoutInProgress.current = false;
       setLoggingOut(false);
     }
@@ -67,11 +70,6 @@ export function AppHeader() {
         )}
         {loggingOut ? "Signing out…" : "Log out"}
       </Button>
-      {logoutError && (
-        <p className="max-w-56 text-xs text-destructive" role="alert">
-          {logoutError}
-        </p>
-      )}
     </header>
   );
 }

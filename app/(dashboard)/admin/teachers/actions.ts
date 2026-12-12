@@ -59,24 +59,19 @@ export async function resetTeacherPassword(input: { teacherId: unknown; password
   return { success: true as const, message: "Password reset. The teacher must change it at next sign-in." };
 }
 
-type ProvisioningFailure = { message?: unknown; code?: unknown; details?: unknown; hint?: unknown; status?: unknown };
+type ProvisioningFailure = { code?: unknown; status?: unknown };
 function provisioningError(operation: string, error: unknown) {
   const value = error && typeof error === "object" ? error as ProvisioningFailure : {};
   const diagnostic = {
     operation,
     code: typeof value.code === "string" ? value.code : undefined,
-    message: typeof value.message === "string" ? value.message : String(error),
-    details: typeof value.details === "string" ? value.details : undefined,
-    hint: typeof value.hint === "string" ? value.hint : undefined,
     status: typeof value.status === "number" ? value.status : undefined,
   };
   console.error("[teacher-provisioning] operation failed", diagnostic);
-  const description = [
-    `${operation} failed${diagnostic.code ? ` (${diagnostic.code})` : ""}: ${diagnostic.message}`,
-    diagnostic.details ? `Details: ${diagnostic.details}` : "",
-    diagnostic.hint ? `Hint: ${diagnostic.hint}` : "",
-  ].filter(Boolean).join(" ");
-  return { success: false as const, operation, message: description, error: diagnostic };
+  const message = operation.includes("teacher")
+    ? "Teacher account changes could not be completed. Check the server logs or try again."
+    : "Teacher account setup could not be completed. Check the server logs or try again.";
+  return { success: false as const, message };
 }
 
 async function removeTeacherProvisioningRows(

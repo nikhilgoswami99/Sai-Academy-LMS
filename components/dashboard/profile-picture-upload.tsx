@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Camera, UserRound } from "lucide-react";
 import { uploadProfilePicture } from "@/app/(dashboard)/profile-actions";
 import { Button } from "@/components/ui/button";
+import { runWithToast } from "@/lib/notifications";
 
 export function ProfilePictureUpload({ name, imageUrl, maxSizeMB = 5 }: { name: string; imageUrl: string; maxSizeMB?: number }) {
   const router = useRouter();
@@ -28,17 +29,17 @@ export function ProfilePictureUpload({ name, imageUrl, maxSizeMB = 5 }: { name: 
     const data = new FormData();
     data.set("picture", file);
     try {
-      const result = await uploadProfilePicture(data);
-      if (!result.success) {
-        setMessage(result.message);
+      const result = await runWithToast(
+        () => uploadProfilePicture(data),
+        { loading: "Uploading profile photo…", success: "Profile photo saved.", failure: "Photo upload failed. Please try again." },
+      );
+      if (!result?.success) {
         setPreview(savedImageUrl);
       } else {
         setPreview(result.url);
         router.refresh();
-        setMessage("Profile photo saved.");
       }
     } catch {
-      setMessage("Photo upload failed. Please try again.");
       setPreview(savedImageUrl);
     } finally {
       setBusy(false);

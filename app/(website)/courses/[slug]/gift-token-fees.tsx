@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { saveEnrollmentRequest } from "./actions";
+import { toast } from "sonner";
 
 const tokens = [
   {
@@ -336,7 +337,6 @@ function EnrollStepDialog({
 }) {
   const [step, setStep] = useState<1 | 2>(1);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
   const [consent, setConsent] = useState(false);
   const juniorClassOptions =
     token.id >= 5 ? token.classes.split(",").map((grade) => grade.trim()) : [];
@@ -357,7 +357,7 @@ function EnrollStepDialog({
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    setSaveError("");
+    const loadingToastId = toast.loading("Saving enrollment details…");
     try {
       const result = await saveEnrollmentRequest({
         tokenId: token.id,
@@ -374,14 +374,19 @@ function EnrollStepDialog({
         learningMode: student.learningMode,
         consent,
       });
+      toast.dismiss(loadingToastId);
       if (!result.success) {
-        setSaveError(result.message);
+        if ("code" in result && result.code === "outcome_uncertain") toast.warning(result.message, { duration: 10000 });
+        else toast.error(result.message);
         return;
       }
+      toast.success("Enrollment details saved. Continue to payment.");
       setStep(2);
     } catch {
-      setSaveError("We couldn't save the enrollment details. Please try again.");
+      toast.dismiss(loadingToastId);
+      toast.warning("We couldn't confirm whether the enrollment details were saved. Contact the academy before submitting them again.", { duration: 10000 });
     } finally {
+      toast.dismiss(loadingToastId);
       setSaving(false);
     }
   }
@@ -550,7 +555,6 @@ function EnrollStepDialog({
             <input required type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} className="mt-1 size-4 shrink-0 accent-brand-blue" />
             I agree to share these details with SAI Academy to process this enrollment request.
           </label>
-          {saveError && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{saveError}</p>}
           <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-between">
             <button
               type="button"

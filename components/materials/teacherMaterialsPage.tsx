@@ -6,17 +6,19 @@ import { PageHeader } from "@/components/dashboard/pageHeader";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { UploadMaterialDialog, type MaterialClassOption } from "@/components/materials/uploadMaterialDialog";
+import { UploadMaterialDialog } from "@/components/materials/uploadMaterialDialog";
+import type { MaterialClassOption } from "@/lib/teacher/material-data";
 
 export type StudyMaterial = {
   id: string; title: string; className: string; subject: string; visibility: string;
   type: string; uploadedAt: string; fileName?: string;
 };
 
-export function TeacherMaterialsPage({ classes, subjects, materials = [] }: { classes: MaterialClassOption[]; subjects: string[]; materials?: StudyMaterial[] }) {
+export function TeacherMaterialsPage({ classes, emptyMessage, materials = [] }: { classes: MaterialClassOption[]; emptyMessage: string; materials?: StudyMaterial[] }) {
   const [deleteTarget, setDeleteTarget] = useState<StudyMaterial | null>(null);
   return <main className="space-y-6 p-4 sm:p-6">
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><PageHeader title="Study Materials" description="Manage materials for your assigned classes and batches." /><UploadMaterialDialog classes={classes} subjects={subjects} /></div>
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><PageHeader title="Study Materials" description="Manage materials for your assigned classes and batches." /><UploadMaterialDialog classes={classes} /></div>
+    {!classes.length && <p role="status" className="rounded-lg border p-4 text-sm text-muted-foreground">{emptyMessage}</p>}
     <section aria-label="Study materials" className="overflow-hidden rounded-xl border bg-card">
       <div className="overflow-x-auto"><Table className="min-w-[850px]">
         <TableHeader><TableRow><TableHead>Material title</TableHead><TableHead>Class</TableHead><TableHead>Subject</TableHead><TableHead>Visibility</TableHead><TableHead>Material type</TableHead><TableHead>Upload date</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>

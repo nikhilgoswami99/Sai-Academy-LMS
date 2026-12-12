@@ -12,6 +12,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { EditStudentDialog, type Student } from "@/components/students/editStudentDialog";
 import { DeleteStudentDialog } from "@/components/students/deleteStudentDialog";
 import { ViewStudentDialog } from "@/components/students/viewStudentDialog";
+import { ResetStudentPasswordDialog } from "@/components/students/resetStudentPasswordDialog";
+import { runWithToast } from "@/lib/notifications";
 
 type Props = { students: AdminStudentRecord[]; error?: string };
 
@@ -22,8 +24,8 @@ export function StudentTable({ students, error }: Props) {
   const [viewOpen, setViewOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState("");
 
   const filteredStudents = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -36,17 +38,15 @@ export function StudentTable({ students, error }: Props) {
   async function updateStatus() {
     if (!selectedStudent || busy) return;
     setBusy(true);
-    setActionError("");
     try {
-      const result = await setAdminStudentActive(selectedStudent.id, selectedStudent.accountStatus.toLowerCase() !== "active");
-      if (!result.success) {
-        setActionError(result.message);
-        return;
-      }
+      const active = selectedStudent.accountStatus.toLowerCase() !== "active";
+      const result = await runWithToast(
+        () => setAdminStudentActive(selectedStudent.id, active),
+        { loading: active ? "Activating student…" : "Deactivating student…", success: active ? "Student account activated." : "Student account deactivated.", failure: "Student account status could not be updated." },
+      );
+      if (!result?.success) return;
       setStatusOpen(false);
       router.refresh();
-    } catch {
-      setActionError("Account status could not be updated. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -60,7 +60,6 @@ export function StudentTable({ students, error }: Props) {
       <Input value={search} onChange={(event) => setSearch(event.target.value)} className="pl-9" placeholder="Search name, roll number, or contact" aria-label="Search students by name, roll number, or contact" />
     </div>
     {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">{error}</p>}
-    {actionError && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">{actionError}</p>}
 
     <div className="overflow-x-auto rounded-lg border">
       <Table>
@@ -85,8 +84,9 @@ export function StudentTable({ students, error }: Props) {
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onClick={() => { setSelectedStudent(student); setViewOpen(true); }}>View student</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => { setSelectedStudent(student); setEditOpen(true); }}>Edit personal details</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => { setSelectedStudent(student); setResetOpen(true); }}>Reset Password</DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem className={student.accountStatus.toLowerCase() === "active" ? "text-destructive" : ""} onClick={() => { setSelectedStudent(student); setActionError(""); setStatusOpen(true); }}>
+                    <DropdownMenuItem className={student.accountStatus.toLowerCase() === "active" ? "text-destructive" : ""} onClick={() => { setSelectedStudent(student); setStatusOpen(true); }}>
                       {student.accountStatus.toLowerCase() === "active" ? "Deactivate account" : "Reactivate account"}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
@@ -102,5 +102,6 @@ export function StudentTable({ students, error }: Props) {
     <ViewStudentDialog open={viewOpen} onOpenChange={setViewOpen} student={selectedStudent} />
     <EditStudentDialog key={`${selectedStudent?.id ?? "none"}-${editOpen}`} open={editOpen} onOpenChange={setEditOpen} student={studentForDialog} />
     <DeleteStudentDialog open={statusOpen} onOpenChange={setStatusOpen} student={studentForDialog} busy={busy} onConfirm={updateStatus} />
+    {selectedStudent && <ResetStudentPasswordDialog open={resetOpen} onOpenChange={setResetOpen} studentId={selectedStudent.id} studentName={selectedStudent.name} />}
   </section>;
 }

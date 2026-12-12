@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -7,7 +8,7 @@ export type SuperAdminContext =
   | { success: true; userId: string; supabase: Awaited<ReturnType<typeof createClient>>; admin: ReturnType<typeof createAdminClient> }
   | { success: false; authenticated: boolean; message: string };
 
-export async function getSuperAdminContext(): Promise<SuperAdminContext> {
+export const getSuperAdminContext = cache(async function getSuperAdminContext(): Promise<SuperAdminContext> {
   try {
     const supabase = await createClient();
     const { data: { user }, error: userError } = await supabase.auth.getUser();
@@ -33,4 +34,4 @@ export async function getSuperAdminContext(): Promise<SuperAdminContext> {
   } catch {
     return { success: false, authenticated: false, message: "Your access could not be verified. Check the Supabase server configuration and try again." };
   }
-}
+});

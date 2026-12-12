@@ -4,30 +4,29 @@ import { useRouter } from "next/navigation";
 import { changeOwnPassword } from "./actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { runWithToast } from "@/lib/notifications";
 
 export function ChangePasswordForm() {
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [show, setShow] = useState(false);
-  const [message, setMessage] = useState("");
+  const [validationError, setValidationError] = useState("");
   const [pending, startTransition] = useTransition();
   const router = useRouter();
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setMessage("");
+    if (password.length < 8 || password !== confirmation) {
+      setValidationError(password.length < 8 ? "Use a password with at least 8 characters." : "The new password and confirmation do not match.");
+      return;
+    }
+    setValidationError("");
     startTransition(async () => {
-      try {
-        const result = await changeOwnPassword(password, confirmation);
-        setPassword("");
-        setConfirmation("");
-        setMessage(result.message);
-        if (result.success) router.replace("/teacher");
-      } catch {
-        setPassword("");
-        setConfirmation("");
-        setMessage("The password could not be changed. Please try again.");
-      }
+      const result = await runWithToast(
+        () => changeOwnPassword(password, confirmation),
+        { loading: "Saving your new password…", success: "Your password has been changed.", failure: "The password could not be changed." },
+      );
+      if (result?.success) router.replace("/teacher");
     });
   }
 
@@ -42,7 +41,7 @@ export function ChangePasswordForm() {
           <input type="checkbox" checked={show} onChange={(event) => setShow(event.target.checked)} />
           Show passwords
         </label>
-        {message && <p role={message.includes("successfully") ? "status" : "alert"} className="text-sm text-destructive">{message}</p>}
+        {validationError && <p role="alert" className="text-sm text-destructive">{validationError}</p>}
         <Button type="submit" className="w-full" disabled={pending}>{pending ? "Saving…" : "Change password"}</Button>
       </form>
     </main>

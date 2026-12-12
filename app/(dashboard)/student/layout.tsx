@@ -39,24 +39,29 @@ export default async function StudentLayout({ children }: { children: ReactNode 
   // A student dashboard is only available when both the account and current
   // academic enrollment are active; incomplete records return to the home page.
   const [{ data: profile }, { data: studentData, error: studentError }, { data: currentYears, error: yearsError }] = await Promise.all([
-    admin.from("profiles").select("*").eq("id", user.id).maybeSingle(),
-    admin.from("students").select("*").eq("profile_id", user.id).maybeSingle(),
-    admin.from("academic_years").select("*").eq("is_current", true),
+    admin.from("profiles").select("id,status,must_change_password,full_name").eq("id", user.id).maybeSingle(),
+    admin.from("students").select("id,profile_id,full_name,school_name,student_contact,profile_picture_url,date_of_birth,father_name,mother_name,parent_occupation,parent_education,parent_contact,email,address").eq("profile_id", user.id).maybeSingle(),
+    admin.from("academic_years").select("id,is_current,name,academic_year,year").eq("is_current", true),
   ]);
-  if (!profile || profile.status !== "active" || studentError || !studentData || yearsError || !currentYears?.length) redirect("/");
+  if (!profile || profile.status !== "active" || studentError || !studentData) redirect("/");
+  if (profile.must_change_password === true) redirect("/student/change-password");
+  if (yearsError || !currentYears?.length) redirect("/");
 
   const student = studentData as Row;
   const currentYearIds = currentYears.map(({ id }) => id);
   const { data: enrollments, error: enrollmentError } = await admin
-    .from("student_enrollments").select("*").eq("student_id", student.id).in("academic_year_id", currentYearIds);
+    .from("student_enrollments")
+    .select("id,student_id,academic_year_id,status,class_id,board_id,course_id,roll_number,admission_date,learning_mode")
+    .eq("student_id", student.id)
+    .in("academic_year_id", currentYearIds);
   const enrollment = (enrollments as Row[] | null)?.find((item) => String(item.status ?? "active").toLowerCase() === "active");
   if (enrollmentError || !enrollment) redirect("/");
 
   const currentYear = (currentYears as Row[]).find(({ id }) => id === enrollment.academic_year_id) as Row | undefined;
   const [classResult, boardResult, courseEnrollmentsResult] = await Promise.all([
-    enrollment.class_id ? admin.from("classes").select("*").eq("id", enrollment.class_id).maybeSingle() : Promise.resolve({ data: null }),
-    enrollment.board_id ? admin.from("boards").select("*").eq("id", enrollment.board_id).maybeSingle() : Promise.resolve({ data: null }),
-    admin.from("course_enrollments").select("*").eq("student_id", student.id),
+    enrollment.class_id ? admin.from("classes").select("id,name,class_name").eq("id", enrollment.class_id).maybeSingle() : Promise.resolve({ data: null }),
+    enrollment.board_id ? admin.from("boards").select("id,name").eq("id", enrollment.board_id).maybeSingle() : Promise.resolve({ data: null }),
+    admin.from("course_enrollments").select("student_id,course_id,course_name").eq("student_id", student.id).limit(1),
   ]);
   const courseEnrollments = (courseEnrollmentsResult.data as Row[] | null) ?? [];
   // Course links may be stored against either the student or enrollment, so
@@ -66,7 +71,7 @@ export default async function StudentLayout({ children }: { children: ReactNode 
   );
   const courseId = courseEnrollment?.course_id ?? enrollment.course_id;
   const { data: course } = courseId
-    ? await admin.from("courses").select("*").eq("id", courseId).maybeSingle()
+    ? await admin.from("courses").select("id,name,course_name,title").eq("id", courseId).maybeSingle()
     : { data: null };
 
   const name = value(student, "full_name", "name", "student_name") || value(profile as Row, "display_name", "full_name", "name") || "Student";

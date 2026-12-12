@@ -47,6 +47,7 @@ export const studentAdmissionSchema = z.object({
   classId: z.string().uuid(),
   boardId: z.string().uuid(),
   academicYearId: z.string().uuid(),
+  classSubjectIds: z.array(z.string().uuid()).min(1, "Select at least one subject."),
   // The course is resolved server-side to the active Crash Course. The browser
   // must not be able to select or submit an arbitrary course.
   courseId: z.string().uuid().optional(),

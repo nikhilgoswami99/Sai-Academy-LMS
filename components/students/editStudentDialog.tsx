@@ -6,6 +6,7 @@ import { updateAdminStudent, type AdminStudentRecord } from "@/app/(dashboard)/a
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { runWithToast } from "@/lib/notifications";
 
 export type Student = AdminStudentRecord;
 
@@ -51,25 +52,17 @@ export function EditStudentDialog({ open, onOpenChange, student }: { open: boole
   const router = useRouter();
   const [values, setValues] = useState<FormValues | null>(() => student ? formValues(student) : null);
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
-  const [saved, setSaved] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!student || !values || saving) return;
     setSaving(true);
-    setMessage("");
-    setSaved(false);
     try {
-      const result = await updateAdminStudent(student.id, values);
-      if (!result.success) {
-        setMessage(result.message);
-        return;
-      }
-      setSaved(true);
-      router.refresh();
-    } catch {
-      setMessage("Student details could not be saved. Please try again.");
+      const result = await runWithToast(
+        () => updateAdminStudent(student.id, values),
+        { loading: "Saving student details…", success: "Student details saved.", failure: "Student details could not be saved." },
+      );
+      if (result?.success) router.refresh();
     } finally {
       setSaving(false);
     }
@@ -87,8 +80,6 @@ export function EditStudentDialog({ open, onOpenChange, student }: { open: boole
             {name === "studentContact" && <p className="text-xs text-muted-foreground">Changing this updates the student&apos;s contact details. The current login password remains unchanged.</p>}
           </div>)}
         </div>
-        {message && <p className="text-sm text-destructive" role="alert">{message}</p>}
-        {saved && <p className="text-sm text-green-700" role="status">Student details saved.</p>}
         <DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Close</Button><Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save changes"}</Button></DialogFooter>
       </form>}
     </DialogContent>

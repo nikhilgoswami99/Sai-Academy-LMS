@@ -4,25 +4,22 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { changeStudentPassword } from "@/app/(dashboard)/student/profile/actions";
+import { runWithToast } from "@/lib/notifications";
 
 export function StudentPasswordForm() {
   const [password, setPassword] = useState("");
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState("");
-  const [saved, setSaved] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    setMessage("");
-    setSaved(false);
     try {
-      const result = await changeStudentPassword({ password });
-      if (!result.success) setMessage(result.message);
-      else { setSaved(true); setPassword(""); }
-    } catch {
-      setMessage("Your password could not be changed. Please try again.");
+      const result = await runWithToast(
+        () => changeStudentPassword({ password }),
+        { loading: "Updating your password…", success: "Your password was updated.", failure: "Your password could not be changed." },
+      );
+      if (result?.success) setPassword("");
     } finally {
       setSaving(false);
     }
@@ -34,8 +31,6 @@ export function StudentPasswordForm() {
       <label htmlFor="student-new-password" className="text-sm font-medium">New password</label>
       <Input id="student-new-password" type="password" autoComplete="new-password" minLength={8} maxLength={1024} required value={password} onChange={(event) => setPassword(event.target.value)} />
     </div>
-    {message && <p className="text-sm text-destructive" role="alert">{message}</p>}
-    {saved && <p className="text-sm text-green-700" role="status">Password updated.</p>}
     <Button type="submit" disabled={saving}>{saving ? "Updating…" : "Change password"}</Button>
   </form>;
 }
