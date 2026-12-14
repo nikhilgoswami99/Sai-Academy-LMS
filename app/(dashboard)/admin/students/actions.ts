@@ -131,8 +131,8 @@ function studentEnrollmentFor(studentId: string, enrollments: Row[], currentYear
 
 function courseEnrollmentFor(studentId: string, enrollment: Row | undefined, courseEnrollments: Row[]): Row | undefined {
   return courseEnrollments.find((row) =>
-    row.student_id === studentId || row.studentId === studentId ||
-    (enrollment && (row.student_enrollment_id === enrollment.id || row.enrollment_id === enrollment.id)),
+    (row.student_id === studentId || row.studentId === studentId) &&
+    (!enrollment || row.academic_year_id === enrollment.academic_year_id),
   );
 }
 
@@ -146,7 +146,7 @@ function mapAdminStudent(
   const classRow = relatedRow(tables.classes, enrollment?.class_id ?? student.class_id);
   const boardRow = relatedRow(tables.boards, enrollment?.board_id ?? student.board_id);
   const yearRow = relatedRow(tables.academicYears, enrollment?.academic_year_id);
-  const courseId = courseEnrollment?.course_id ?? enrollment?.course_id;
+  const courseId = courseEnrollment?.course_id;
   const courseRow = relatedRow(tables.courses, courseId);
   const profile = relatedRow(tables.profiles, student.profile_id);
   const accountStatus = textValue(profile, "status") || "Unknown";
@@ -154,7 +154,7 @@ function mapAdminStudent(
     id: textValue(student, "id"),
     name: textValue(student, "full_name", "name", "student_name") || "Unnamed student",
     rollNumber: textValue(enrollment, "roll_number", "student_roll_number", "rollNumber"),
-    className: textValue(classRow, "name", "class_name", "code", "label") || textValue(enrollment, "class_name"),
+    className: textValue(classRow, "name", "class_name", "code", "label"),
     boardName: textValue(boardRow, "name", "board_name", "code", "label") || textValue(enrollment, "board_name"),
     schoolName: textValue(student, "school_name"),
     studentContact: textValue(student, "student_contact", "phone", "contact"),
@@ -237,6 +237,14 @@ export type AdminDashboardSummary = {
   crashCourseEnrollments: number | null;
 };
 
+function logAdminDashboardQueryError(query: string, error: { code?: string; message: string }) {
+  console.error("[admin-dashboard] Supabase query failed", {
+    query,
+    code: error.code,
+    message: error.message,
+  });
+}
+
 export async function getAdminDashboardSummary(): Promise<AdminDashboardSummary> {
   const auth = await getAuthorizedAdminClient();
   if (!auth.success) {
@@ -245,6 +253,7 @@ export async function getAdminDashboardSummary(): Promise<AdminDashboardSummary>
   try {
     const profilesResult = await auth.admin.from("profiles").select("id,status").ilike("status", "active");
     if (profilesResult.error) {
+      logAdminDashboardQueryError("profiles", profilesResult.error);
       return { success: false, message: "Dashboard records could not be loaded from Supabase. Check the server key and table access, then try again.", activeStudents: null, currentYearStudents: null, classCounts: [], activeTeachers: null, crashCourseEnrollments: null };
     }
 
@@ -258,15 +267,19 @@ export async function getAdminDashboardSummary(): Promise<AdminDashboardSummary>
       auth.admin.from("teachers").select("status"),
     ]);
     if (studentsResult.error || yearsResult.error) {
+      if (studentsResult.error) logAdminDashboardQueryError("students", studentsResult.error);
+      if (yearsResult.error) logAdminDashboardQueryError("academic_years", yearsResult.error);
       return { success: false, message: "Dashboard records could not be loaded from Supabase. Check the server key and table access, then try again.", activeStudents: null, currentYearStudents: null, classCounts: [], activeTeachers: null, crashCourseEnrollments: null };
     }
+    if (teachersResult.error) logAdminDashboardQueryError("teachers", teachersResult.error);
 
     const students = asRows(studentsResult.data);
     const studentIds = students.flatMap((student) => typeof student.id === "string" ? [student.id] : []);
     const enrollmentsResult = studentIds.length
-      ? await auth.admin.from("student_enrollments").select("id,student_id,academic_year_id,status,admission_date,created_at,class_id,class_name,course_id").in("student_id", studentIds)
+      ? await auth.admin.from("student_enrollments").select("id,student_id,academic_year_id,status,admission_date,created_at,class_id").in("student_id", studentIds)
       : { data: [], error: null };
     if (enrollmentsResult.error) {
+      logAdminDashboardQueryError("student_enrollments", enrollmentsResult.error);
       return { success: false, message: "Dashboard enrollment records could not be loaded from Supabase. Check the server key and table access, then try again.", activeStudents: null, currentYearStudents: null, classCounts: [], activeTeachers: null, crashCourseEnrollments: null };
     }
 
@@ -284,39 +297,33 @@ export async function getAdminDashboardSummary(): Promise<AdminDashboardSummary>
     const classIds = [...new Set(currentYearStudents.map(({ enrollment }) => enrollment?.class_id)
       .filter((id): id is string => typeof id === "string"))];
     const currentStudentIds = currentYearStudents.map(({ id }) => id);
-    const currentEnrollmentIds = [...new Set(currentYearStudents.map(({ enrollment }) => enrollment?.id)
-      .filter((id): id is string => typeof id === "string"))];
-    const courseEnrollmentFilters = [`student_id.in.(${currentStudentIds.join(",")})`];
-    if (currentEnrollmentIds.length) {
-      courseEnrollmentFilters.push(`student_enrollment_id.in.(${currentEnrollmentIds.join(",")})`);
-      courseEnrollmentFilters.push(`enrollment_id.in.(${currentEnrollmentIds.join(",")})`);
-    }
     const [classesResult, courseEnrollmentsResult] = await Promise.all([
       classIds.length
-        ? auth.admin.from("classes").select("id,name,class_name").in("id", classIds)
+        ? auth.admin.from("classes").select("id,name").in("id", classIds)
         : Promise.resolve({ data: [], error: null }),
       currentStudentIds.length
-        ? auth.admin.from("course_enrollments").select("student_id,student_enrollment_id,enrollment_id,course_id,course_name").or(
-            courseEnrollmentFilters.join(","),
-          )
+        ? auth.admin.from("course_enrollments").select("student_id,course_id,academic_year_id,status").in("student_id", currentStudentIds).in("academic_year_id", [...currentYearIds]).eq("status", "active")
         : Promise.resolve({ data: [], error: null }),
     ]);
     if (classesResult.error || courseEnrollmentsResult.error) {
+      if (classesResult.error) logAdminDashboardQueryError("classes", classesResult.error);
+      if (courseEnrollmentsResult.error) logAdminDashboardQueryError("course_enrollments", courseEnrollmentsResult.error);
       return { success: false, message: "Dashboard class and course records could not be loaded. Check the server key and table access, then try again.", activeStudents: null, currentYearStudents: null, classCounts: [], activeTeachers: null, crashCourseEnrollments: null };
     }
     const classes = asRows(classesResult.data);
     const courseEnrollments = asRows(courseEnrollmentsResult.data);
     const summaryStudents = currentYearStudents.map(({ student, id, enrollment }) => ({
       student,
+      id,
       enrollment,
-      courseEnrollment: courseEnrollmentFor(id, enrollment, courseEnrollments),
     }));
-    const courseIds = [...new Set(summaryStudents.map(({ enrollment, courseEnrollment }) => courseEnrollment?.course_id ?? enrollment?.course_id)
+    const courseIds = [...new Set(courseEnrollments.map((row) => row.course_id)
       .filter((id): id is string => typeof id === "string"))];
     const coursesResult = courseIds.length
-      ? await auth.admin.from("courses").select("id,name,course_name,title").in("id", courseIds)
+      ? await auth.admin.from("courses").select("id,name").in("id", courseIds)
       : { data: [], error: null };
     if (coursesResult.error) {
+      logAdminDashboardQueryError("courses", coursesResult.error);
       return { success: false, message: "Dashboard course records could not be loaded. Check the server key and table access, then try again.", activeStudents: null, currentYearStudents: null, classCounts: [], activeTeachers: null, crashCourseEnrollments: null };
     }
 
@@ -324,16 +331,17 @@ export async function getAdminDashboardSummary(): Promise<AdminDashboardSummary>
     const classCounts = new Map<string, number>();
     for (const { enrollment } of summaryStudents) {
       const classRow = relatedRow(classes, enrollment?.class_id);
-      const label = textValue(classRow, "name", "class_name", "code", "label") || textValue(enrollment, "class_name") || "Class not set";
+      const label = textValue(classRow, "name") || "Class not set";
       classCounts.set(label, (classCounts.get(label) ?? 0) + 1);
     }
     const activeTeachers = teachersResult.error
       ? null
       : asRows(teachersResult.data).filter((row) => String(row.status ?? "").toLowerCase() === "active").length;
-    const crashCourseEnrollments = summaryStudents.filter(({ enrollment, courseEnrollment }) => {
-      const courseId = courseEnrollment?.course_id ?? enrollment?.course_id;
-      const name = textValue(relatedRow(courses, courseId), "name", "course_name", "title") || textValue(courseEnrollment, "course_name");
-      return name.toLowerCase().includes("crash course");
+    const crashCourseEnrollments = summaryStudents.filter(({ id, enrollment }) => {
+      const studentCourseEnrollments = courseEnrollments.filter((row) => row.student_id === id && row.academic_year_id === enrollment?.academic_year_id);
+      return studentCourseEnrollments.some(({ course_id: courseId }) =>
+        textValue(relatedRow(courses, courseId), "name").toLowerCase().includes("crash course"),
+      );
     }).length;
 
     return {
@@ -344,7 +352,10 @@ export async function getAdminDashboardSummary(): Promise<AdminDashboardSummary>
       activeTeachers,
       crashCourseEnrollments,
     };
-  } catch {
+  } catch (error) {
+    console.error("[admin-dashboard] Summary failed", error instanceof Error
+      ? { name: error.name, message: error.message }
+      : { message: "Unknown server error" });
     return { success: false, message: "Dashboard records could not be loaded. Check the Supabase server configuration and try again.", activeStudents: null, currentYearStudents: null, classCounts: [], activeTeachers: null, crashCourseEnrollments: null };
   }
 }

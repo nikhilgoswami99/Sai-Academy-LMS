@@ -17,7 +17,7 @@ export default async function TeacherPage() {
   if (!context) return null;
   const { supabase, teacher } = context;
   const [yearsResult, assignmentsResult] = await Promise.all([
-    supabase.from("academic_years").select("id,name,academic_year,year,is_current").eq("is_current", true),
+    supabase.from("academic_years").select("id,name,is_current").eq("is_current", true),
     supabase.from("teacher_assignments").select("id,teacher_id,batch_id,class_id,academic_year_id,assigned_at,unassigned_at,status").eq("teacher_id", teacher.id).order("assigned_at", { ascending: false }),
   ]);
   const years = rows(yearsResult.data);
@@ -29,7 +29,7 @@ export default async function TeacherPage() {
   const classIds = [...new Set(active.map((a) => a.class_id).filter((id): id is string => typeof id === "string"))];
   const batchIds = [...new Set(active.map((a) => a.batch_id).filter((id): id is string => typeof id === "string"))];
   const [classesResult, batchesResult, classEnrollmentsResult, batchEnrollmentsResult] = await Promise.all([
-    classIds.length ? supabase.from("classes").select("id,name,class_name").in("id", classIds) : Promise.resolve({ data: [] }),
+    classIds.length ? supabase.from("classes").select("id,name").in("id", classIds) : Promise.resolve({ data: [] }),
     batchIds.length ? supabase.from("batches").select("id,name,batch_name,class_id").in("id", batchIds) : Promise.resolve({ data: [] }),
     classIds.length && currentYear ? supabase.from("student_enrollments").select("student_id,class_id,academic_year_id,status,roll_number").in("class_id", classIds).eq("academic_year_id", String(currentYear.id)).eq("status", "active") : Promise.resolve({ data: [] }),
     batchIds.length ? supabase.from("student_batch_enrollments").select("student_id,batch_id,status,left_at").in("batch_id", batchIds).eq("status", "active") : Promise.resolve({ data: [] }),
@@ -49,15 +49,15 @@ export default async function TeacherPage() {
   const studentData = students.map((s) => {
     const enrollment = enrollments.find((e) => e.student_id === s.id && e.status === "active");
     const classRow = classes.find((c) => c.id === enrollment?.class_id) ?? batches.find((b) => b.class_id === enrollment?.class_id);
-    return [value(s, "full_name"), value(enrollment, "roll_number"), value(classRow, "name", "class_name", "batch_name"), value(s, "school_name")];
+    return [value(s, "full_name"), value(enrollment, "roll_number"), value(classRow, "name", "batch_name"), value(s, "school_name")];
   });
-  const classData = classes.map((c) => [value(c, "name", "class_name"), "Class"]);
+  const classData = classes.map((c) => [value(c, "name"), "Class"]);
   const batchData = batches.map((b) => [value(b, "name", "batch_name"), "Batch"]);
-  const yearsLabel = value(currentYear, "name", "academic_year", "year");
+  const yearsLabel = value(currentYear, "name");
   return <div className="space-y-6 p-6"><PageHeader title={`Welcome, ${value(teacher as Row, "full_name")}`} description={`Teacher dashboard · ${yearsLabel === "—" ? "Current academic year unavailable" : yearsLabel}`} />
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><StatCard title="Assigned classes" value={classIds.length} icon={BookOpen} /><StatCard title="Assigned batches" value={batchIds.length} icon={Layers} /><StatCard title="Accessible students" value={studentIds.length} icon={Users} /><StatCard title="Academic year" value={yearsLabel} icon={CalendarDays} /></div>
     <div className="grid gap-6 xl:grid-cols-2"><DataTable title="My Classes and Batches" headers={["Assignment", "Type"]} data={[...classData, ...batchData]} /><DataTable title="My Students" headers={["Student", "Roll number", "Class / batch", "School"]} data={studentData} /></div>
-    <div className="grid gap-6 xl:grid-cols-2"><DataTable title="My Assignments · active and history" headers={["Type", "Assigned", "Unassigned", "Status"]} data={assignments.map((a) => { const target = classes.find((c) => c.id === a.class_id) ?? batches.find((b) => b.id === a.batch_id); return [value(target, "name", "class_name", "batch_name"), value(a, "assigned_at"), value(a, "unassigned_at"), value(a, "status")]; })} /><section className="space-y-4 rounded-xl border bg-card p-4"><h2 className="font-semibold">My Profile</h2><ProfilePictureUpload name={value(teacher as Row, "full_name")} imageUrl={value(teacher as Row, "profile_picture_url")} maxSizeMB={1} /><dl className="grid grid-cols-2 gap-3 text-sm"><dt className="text-muted-foreground">Name</dt><dd>{value(teacher as Row, "full_name")}</dd><dt className="text-muted-foreground">Email</dt><dd>{value(teacher as Row, "email")}</dd><dt className="text-muted-foreground">Phone</dt><dd>{value(teacher as Row, "phone")}</dd><dt className="text-muted-foreground">Qualification</dt><dd>{value(teacher as Row, "qualification")}</dd><dt className="text-muted-foreground">Specialization</dt><dd>{value(teacher as Row, "specialization")}</dd></dl></section></div>
+    <div className="grid gap-6 xl:grid-cols-2"><DataTable title="My Assignments · active and history" headers={["Type", "Assigned", "Unassigned", "Status"]} data={assignments.map((a) => { const target = classes.find((c) => c.id === a.class_id) ?? batches.find((b) => b.id === a.batch_id); return [value(target, "name", "batch_name"), value(a, "assigned_at"), value(a, "unassigned_at"), value(a, "status")]; })} /><section className="space-y-4 rounded-xl border bg-card p-4"><h2 className="font-semibold">My Profile</h2><ProfilePictureUpload name={value(teacher as Row, "full_name")} imageUrl={value(teacher as Row, "profile_picture_url")} maxSizeMB={1} /><dl className="grid grid-cols-2 gap-3 text-sm"><dt className="text-muted-foreground">Name</dt><dd>{value(teacher as Row, "full_name")}</dd><dt className="text-muted-foreground">Email</dt><dd>{value(teacher as Row, "email")}</dd><dt className="text-muted-foreground">Phone</dt><dd>{value(teacher as Row, "phone")}</dd><dt className="text-muted-foreground">Qualification</dt><dd>{value(teacher as Row, "qualification")}</dd><dt className="text-muted-foreground">Specialization</dt><dd>{value(teacher as Row, "specialization")}</dd></dl></section></div>
   </div>;
 }
 

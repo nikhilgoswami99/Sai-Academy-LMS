@@ -28,14 +28,14 @@ export async function listTeachers() {
   const ids = teachers.map((t) => t.id).filter((id): id is string => typeof id === "string");
   const [{ data: assignments }, { data: years }] = await Promise.all([
     ids.length ? auth.admin.from("teacher_assignments").select("teacher_id,status,unassigned_at").in("teacher_id", ids) : Promise.resolve({ data: [] }),
-    auth.admin.from("academic_years").select("id,name,year,academic_year,is_current"),
+    auth.admin.from("academic_years").select("id,name,is_current"),
   ]);
   const assignmentRows = rows(assignments);
   return { success: true as const, teachers: teachers.map((t) => ({
     id: str(t, "id"), fullName: str(t, "full_name"), email: str(t, "email"), phone: str(t, "phone"),
     qualification: str(t, "qualification"), specialization: str(t, "specialization"), joiningDate: str(t, "joining_date"), status: str(t, "status"), profilePictureUrl: str(t, "profile_picture_url"),
     assignments: assignmentRows.filter((a) => a.teacher_id === t.id).length,
-  })), years: rows(years).map((y) => ({ id: str(y, "id"), label: str(y, "name") || str(y, "academic_year") || str(y, "year"), current: y.is_current === true })),
+  })), years: rows(years).map((y) => ({ id: str(y, "id"), label: str(y, "name"), current: y.is_current === true })),
     classes: [], batches: [],
   };
 }
@@ -218,7 +218,7 @@ export async function getTeacherOptions() {
     })),
     classes: rows(classes.data).map((row, index) => ({
       id: str(row, "id"),
-      label: optionLabel(row, ["class_name", "name", "class", "title", "label", "code", "grade", "standard"], `Class ${index + 1}`),
+      label: optionLabel(row, ["name", "class_code"], `Class ${index + 1}`),
     })),
     batches: rows(batches.data).map((row, index) => ({
       id: str(row, "id"),

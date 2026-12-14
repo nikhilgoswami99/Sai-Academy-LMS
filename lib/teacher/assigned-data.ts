@@ -21,7 +21,7 @@ export async function getTeacherScope(): Promise<TeacherScopeResult> {
   if (!context) return { success: false, message: "Your teacher account could not be verified. Sign in again or contact the academy administrator." };
   const { supabase, teacher } = context;
   const [yearResult, assignmentsResult] = await Promise.all([
-    supabase.from("academic_years").select("id,is_current").eq("is_current", true),
+    supabase.from("academic_years").select("id,name,is_current").eq("is_current", true),
     supabase.from("teacher_assignments").select("id,teacher_id,class_id,batch_id,academic_year_id,assigned_at,unassigned_at,status").eq("teacher_id", teacher.id).order("assigned_at", { ascending: false }),
   ]);
   if (yearResult.error || assignmentsResult.error) {

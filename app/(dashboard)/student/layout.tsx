@@ -45,17 +45,27 @@ export default async function StudentLayout({ children }: { children: ReactNode 
   const [{ data: profile }, { data: studentData, error: studentError }, { data: currentYears, error: yearsError }] = await Promise.all([
     admin.from("profiles").select("id,status,must_change_password,full_name").eq("id", user.id).maybeSingle(),
     admin.from("students").select("id,profile_id,full_name,school_name,student_contact,profile_picture_url,date_of_birth,father_name,mother_name,parent_occupation,parent_education,parent_contact,email,address").eq("profile_id", user.id).maybeSingle(),
-    admin.from("academic_years").select("id,is_current,name,academic_year,year").eq("is_current", true),
+    admin.from("academic_years").select("id,name,is_current").eq("is_current", true),
   ]);
   if (!profile || profile.status !== "active" || studentError || !studentData) denyStudentDashboard("active profile or linked student record not verified");
   if (profile.must_change_password === true) redirect("/student/change-password");
-  if (yearsError || !currentYears?.length) denyStudentDashboard("current academic year unavailable");
+  if (yearsError) {
+    console.error("[student-dashboard] Current academic year query failed", {
+      code: yearsError.code,
+      message: yearsError.message,
+    });
+    denyStudentDashboard("current academic year query failed");
+  }
+  if (!currentYears?.length) {
+    console.warn("[student-dashboard] No current academic year row matched is_current=true");
+    denyStudentDashboard("current academic year unavailable");
+  }
 
   const student = studentData as Row;
   const currentYearIds = currentYears.map(({ id }) => id);
   const { data: enrollments, error: enrollmentError } = await admin
     .from("student_enrollments")
-    .select("id,student_id,academic_year_id,status,class_id,board_id,course_id,roll_number,admission_date,learning_mode")
+    .select("id,student_id,academic_year_id,status,class_id,board_id,roll_number,admission_date,learning_mode")
     .eq("student_id", student.id)
     .in("academic_year_id", currentYearIds);
   const enrollment = (enrollments as Row[] | null)?.find((item) => String(item.status ?? "active").toLowerCase() === "active");
@@ -63,17 +73,16 @@ export default async function StudentLayout({ children }: { children: ReactNode 
 
   const currentYear = (currentYears as Row[]).find(({ id }) => id === enrollment.academic_year_id) as Row | undefined;
   const [classResult, boardResult, courseEnrollmentsResult] = await Promise.all([
-    enrollment.class_id ? admin.from("classes").select("id,name,class_name").eq("id", enrollment.class_id).maybeSingle() : Promise.resolve({ data: null }),
+    enrollment.class_id ? admin.from("classes").select("id,name").eq("id", enrollment.class_id).maybeSingle() : Promise.resolve({ data: null }),
     enrollment.board_id ? admin.from("boards").select("id,name").eq("id", enrollment.board_id).maybeSingle() : Promise.resolve({ data: null }),
-    admin.from("course_enrollments").select("student_id,course_id,course_name").eq("student_id", student.id).limit(1),
+    admin.from("course_enrollments").select("student_id,course_id,academic_year_id,status").eq("student_id", student.id).eq("academic_year_id", enrollment.academic_year_id).eq("status", "active").limit(1),
   ]);
   const courseEnrollments = (courseEnrollmentsResult.data as Row[] | null) ?? [];
-  // Course links may be stored against either the student or enrollment, so
-  // match both shapes before falling back to the course on the enrollment.
+  // Course enrollments link directly to a student and academic year.
   const courseEnrollment = courseEnrollments.find((row) =>
-    row.student_id === student.id || row.student_enrollment_id === enrollment.id || row.enrollment_id === enrollment.id,
+    row.student_id === student.id && row.academic_year_id === enrollment.academic_year_id,
   );
-  const courseId = courseEnrollment?.course_id ?? enrollment.course_id;
+  const courseId = courseEnrollment?.course_id;
   const { data: course } = courseId
     ? await admin.from("courses").select("id,name,course_name,title").eq("id", courseId).maybeSingle()
     : { data: null };
@@ -85,13 +94,13 @@ export default async function StudentLayout({ children }: { children: ReactNode 
   // Auth email is an internal login identifier and must never be sent to the browser.
   const academic = {
     rollNumber: value(enrollment as Row, "roll_number", "student_roll_number"),
-    className: relatedLabel(classResult.data as Row | null, "name", "class_name", "code", "label"),
+    className: relatedLabel(classResult.data as Row | null, "name"),
     boardName: relatedLabel(boardResult.data as Row | null, "name", "board_name", "code", "label"),
     schoolName: value(student, "school_name"),
-    academicYear: value(currentYear, "name", "academic_year", "year", "label"),
+    academicYear: value(currentYear, "name"),
     admissionDate: value(enrollment as Row, "admission_date"),
     learningMode: value(enrollment as Row, "learning_mode"),
-    courseName: value(course as Row | null, "name", "course_name", "title") || value(courseEnrollment, "course_name"),
+    courseName: value(course as Row | null, "name", "course_name", "title"),
     enrollmentStatus: value(enrollment as Row, "status") || "Active",
   };
 
