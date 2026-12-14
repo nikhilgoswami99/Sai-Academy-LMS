@@ -16,12 +16,16 @@ function value(row: Row | null | undefined, ...keys: string[]): string {
 function relatedLabel(row: Row | null, ...keys: string[]) {
   return value(row, ...keys);
 }
+function denyStudentDashboard(reason: string): never {
+  console.warn(`[student-dashboard] Redirecting home: ${reason}`);
+  redirect("/");
+}
 
 export default async function StudentLayout({ children }: { children: ReactNode }) {
   await connection();
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) redirect("/");
+  if (error || !user) redirect("/login");
 
   // Use the admin client for the server-side role and enrollment checks because
   // row-level security can hide these records from a freshly authenticated user.
@@ -31,10 +35,10 @@ export default async function StudentLayout({ children }: { children: ReactNode 
   const admin = createAdminClient();
   const { data: assignments, error: assignmentError } = await admin
     .from("user_roles").select("role_id").eq("user_id", user.id);
-  if (assignmentError || !assignments?.length) redirect("/");
+  if (assignmentError || !assignments?.length) denyStudentDashboard("student role assignments unavailable");
   const { data: roles, error: roleError } = await admin
     .from("roles").select("name").in("id", assignments.map(({ role_id }) => role_id));
-  if (roleError || !roles?.some(({ name }) => name === "student")) redirect("/");
+  if (roleError || !roles?.some(({ name }) => name === "student")) denyStudentDashboard("student role not verified");
 
   // A student dashboard is only available when both the account and current
   // academic enrollment are active; incomplete records return to the home page.
@@ -43,9 +47,9 @@ export default async function StudentLayout({ children }: { children: ReactNode 
     admin.from("students").select("id,profile_id,full_name,school_name,student_contact,profile_picture_url,date_of_birth,father_name,mother_name,parent_occupation,parent_education,parent_contact,email,address").eq("profile_id", user.id).maybeSingle(),
     admin.from("academic_years").select("id,is_current,name,academic_year,year").eq("is_current", true),
   ]);
-  if (!profile || profile.status !== "active" || studentError || !studentData) redirect("/");
+  if (!profile || profile.status !== "active" || studentError || !studentData) denyStudentDashboard("active profile or linked student record not verified");
   if (profile.must_change_password === true) redirect("/student/change-password");
-  if (yearsError || !currentYears?.length) redirect("/");
+  if (yearsError || !currentYears?.length) denyStudentDashboard("current academic year unavailable");
 
   const student = studentData as Row;
   const currentYearIds = currentYears.map(({ id }) => id);
@@ -55,7 +59,7 @@ export default async function StudentLayout({ children }: { children: ReactNode 
     .eq("student_id", student.id)
     .in("academic_year_id", currentYearIds);
   const enrollment = (enrollments as Row[] | null)?.find((item) => String(item.status ?? "active").toLowerCase() === "active");
-  if (enrollmentError || !enrollment) redirect("/");
+  if (enrollmentError || !enrollment) denyStudentDashboard("active current-year enrollment not found");
 
   const currentYear = (currentYears as Row[]).find(({ id }) => id === enrollment.academic_year_id) as Row | undefined;
   const [classResult, boardResult, courseEnrollmentsResult] = await Promise.all([

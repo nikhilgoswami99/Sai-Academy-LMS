@@ -683,7 +683,9 @@ export async function createStudentAdmission(submitted: unknown): Promise<Create
       p_profile_id: authUserId,
       p_full_name: admission.fullName,
       p_student_contact: admission.studentContact,
-      p_school_name: admission.schoolName,
+      // Keep the deployed RPC signature compatible while leaving this field
+      // unset until the student completes their profile.
+      p_school_name: null,
       p_class_id: admission.classId,
       p_class_subject_ids: admission.classSubjectIds,
       p_board_id: admission.boardId,

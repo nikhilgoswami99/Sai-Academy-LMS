@@ -43,7 +43,6 @@ export const studentAdmissionSchema = z.object({
     .min(7)
     .max(20)
     .regex(/^\+?[0-9][0-9\s().-]*$/, "Enter a valid phone number."),
-  schoolName: z.string().trim().min(1).max(200),
   classId: z.string().uuid(),
   boardId: z.string().uuid(),
   academicYearId: z.string().uuid(),

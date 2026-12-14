@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -16,7 +15,6 @@ function validateEmail(email: string) {
 }
 
 export function LoginForm({ onForgotPassword }: { onForgotPassword: () => void }) {
-  const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -45,8 +43,7 @@ export function LoginForm({ onForgotPassword }: { onForgotPassword: () => void }
 
       toast.dismiss(loadingToastId);
       toast.success("Signed in successfully.");
-      router.replace(result.redirectTo);
-      router.refresh();
+      window.location.replace(result.redirectTo);
     } catch {
       toast.error("We could not complete sign-in. Please try again.");
     } finally {

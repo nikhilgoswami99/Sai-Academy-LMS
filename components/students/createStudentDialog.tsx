@@ -33,7 +33,7 @@ export function CreateStudentDialog() {
   const subjectOptionsRequest = useRef(0);
   const { register, handleSubmit, reset, setError, setValue, getValues, getFieldState, clearErrors, watch, formState: { errors } } = useForm<StudentAdmissionFormInput, unknown, StudentAdmissionInput>({
     resolver: zodResolver(studentAdmissionSchema),
-    defaultValues: { fullName: "", studentContact: "", schoolName: "", classId: "", boardId: "", academicYearId: "", classSubjectIds: [], cityCode: "", learningMode: undefined, admissionDate: localDate() },
+    defaultValues: { fullName: "", studentContact: "", classId: "", boardId: "", academicYearId: "", classSubjectIds: [], cityCode: "", learningMode: undefined, admissionDate: localDate() },
   });
   const selectedBoardId = watch("boardId");
   const selectedClassId = watch("classId");
@@ -123,7 +123,7 @@ export function CreateStudentDialog() {
         ? `Student admission completed successfully. Roll number: ${result.rollNumber}`
         : "Student admission completed successfully.");
       router.refresh();
-      reset({ fullName: "", studentContact: "", schoolName: "", classId: "", boardId: "", academicYearId: "", classSubjectIds: [], cityCode: "", learningMode: undefined, admissionDate: localDate() });
+      reset({ fullName: "", studentContact: "", classId: "", boardId: "", academicYearId: "", classSubjectIds: [], cityCode: "", learningMode: undefined, admissionDate: localDate() });
       subjectOptionsRequest.current += 1;
       setSubjectOptions([]);
       setLoadingSubjects(false);
@@ -171,7 +171,6 @@ export function CreateStudentDialog() {
           <Section title="Student details">
             <Field label="Full name" error={message("fullName")}><Input {...field("fullName")} autoComplete="name" placeholder="Student full name" /></Field>
             <Field label="Student contact" error={message("studentContact")}><Input {...field("studentContact")} type="tel" autoComplete="tel" placeholder="Phone number (also initial password)" /></Field>
-            <Field label="School name" error={message("schoolName")}><Input {...field("schoolName")} placeholder="School name" /></Field>
           </Section>
 
           <Section title="Academic and admission details">
