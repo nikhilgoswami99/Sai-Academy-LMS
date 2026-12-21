@@ -46,13 +46,13 @@ const personalFields: Array<{ key: keyof StudentPersonalProfile; label: string }
   { key: "parentContact", label: "Parent contact" }, { key: "email", label: "Email address" }, { key: "address", label: "Address" },
 ];
 
-function Panel({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+export function Panel({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return <section className={`rounded-2xl border bg-card p-5 shadow-sm sm:p-6 ${className}`}>{children}</section>;
 }
 function Info({ label, value }: { label: string; value: string }) {
   return <div className="min-w-0 rounded-xl border px-3.5 py-3"><p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</p><p className="mt-1 break-words text-sm font-medium">{value || "Not available"}</p></div>;
 }
-function Empty({ title, detail }: { title: string; detail: string }) {
+export function Empty({ title, detail }: { title: string; detail: string }) {
   return <div className="rounded-xl border border-dashed px-5 py-9 text-center"><p className="text-sm font-medium">{title}</p><p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">{detail}</p></div>;
 }
 function ProfileCompletion({ profile }: { profile: Record<string, string> }) {

@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSuperAdminContext } from "@/lib/auth/super-admin";
 import { studentAdminUpdateSchema, studentAdmissionSchema } from "@/lib/validation/student";
+import { isBoardAllowedForClass } from "@/lib/admission/board-rules";
 import { getStudentAuthEmail, migrateStudentAuthProfile } from "@/lib/auth/student-auth-migration.mjs";
 
 export type AdmissionOption = { id: string; label: string };
@@ -579,6 +580,15 @@ export async function getStudentAdmissionSubjects(input: unknown): Promise<Stude
   }
 
   try {
+    const [classResult, boardResult] = await Promise.all([
+      auth.admin.from("classes").select("*").eq("id", selection.classId as string).maybeSingle(),
+      auth.admin.from("boards").select("*").eq("id", selection.boardId as string).maybeSingle(),
+    ]);
+    if (classResult.error || boardResult.error) return { success: false, message: "Class and board options could not be verified. Try again." };
+    if (!classResult.data || !boardResult.data ||
+      !isBoardAllowedForClass(rowLabel(classResult.data as Row), rowLabel(boardResult.data as Row))) {
+      return { success: false, message: "The selected board is not available for this class. Select a permitted board and try again." };
+    }
     const { data, error } = await auth.admin.from("class_subjects")
       .select("id,subjects!inner(name,status)")
       .eq("board_id", selection.boardId as string)
@@ -623,6 +633,22 @@ export async function createStudentAdmission(submitted: unknown): Promise<Create
 
   try {
     admin = createAdminClient();
+    const [classResult, boardResult] = await Promise.all([
+      admin.from("classes").select("*").eq("id", admission.classId).maybeSingle(),
+      admin.from("boards").select("*").eq("id", admission.boardId).maybeSingle(),
+    ]);
+    if (classResult.error || boardResult.error) {
+      return { success: false, code: "options_unavailable", message: "Class and board options could not be verified. No account was created." };
+    }
+    if (!classResult.data || !boardResult.data ||
+      !isBoardAllowedForClass(rowLabel(classResult.data as Row), rowLabel(boardResult.data as Row))) {
+      return {
+        success: false,
+        code: "invalid_input",
+        message: "The selected board is not available for this class. No account was created.",
+        fieldErrors: { boardId: ["Select a board permitted for the selected class."] },
+      };
+    }
     const selectedIds = admission.classSubjectIds;
     if (new Set(selectedIds).size !== selectedIds.length) {
       return { success: false, code: "invalid_input", message: "Remove duplicate subjects and try again.", fieldErrors: { classSubjectIds: ["Select each subject only once."] } };

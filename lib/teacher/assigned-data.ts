@@ -1,5 +1,6 @@
 import "server-only";
 import { getTeacherContext } from "@/lib/auth/teacher";
+import { getTeacherMaterialOptions } from "@/lib/teacher/material-data";
 
 export type TeacherRow = Record<string, unknown>;
 const asRows = (data: unknown): TeacherRow[] => Array.isArray(data) ? data as TeacherRow[] : [];
@@ -15,6 +16,125 @@ const optionName = (row: TeacherRow | undefined, fallback: string) => text(row, 
 export type TeacherScopeResult =
   | { success: true; supabase: Awaited<ReturnType<typeof import("@/lib/supabase/server").createClient>>; teacherName: string; teacherSubject: string | null; yearName: string; yearId: string | null; assignments: TeacherRow[]; classes: TeacherRow[]; batches: TeacherRow[]; students: TeacherRow[]; enrollments: TeacherRow[]; batchEnrollments: TeacherRow[] }
   | { success: false; message: string };
+
+export type TeacherSubjectStudent = {
+  id: string;
+  name: string;
+  rollNumber: string;
+  profilePictureUrl: string | null;
+  schoolName: string | null;
+};
+export type TeacherSubjectStudentGroup = {
+  classId: string;
+  className: string;
+  subjectId: string;
+  subjectName: string;
+  classSubjectId: string;
+  students: TeacherSubjectStudent[];
+};
+export type TeacherSubjectStudentGroupsResult =
+  | { success: true; yearMissing: boolean; groups: TeacherSubjectStudentGroup[] }
+  | { success: false; message: string };
+
+/** Fetches only current-year students whose active subject enrollment matches
+ * one of the logged-in teacher's active class-subject assignments. */
+export async function getTeacherSubjectStudentGroups(): Promise<TeacherSubjectStudentGroupsResult> {
+  const options = await getTeacherMaterialOptions();
+  if (!options.success) return { success: false, message: options.message };
+  if (options.yearMissing || !options.yearId) return { success: true, yearMissing: true, groups: [] };
+
+  const groups: TeacherSubjectStudentGroup[] = options.classes.flatMap((classOption) =>
+    classOption.subjects.filter((subject) => Boolean(subject.classSubjectId)).map((subject) => ({
+      classId: classOption.id,
+      className: classOption.label,
+      subjectId: subject.id,
+      subjectName: subject.label,
+      classSubjectId: subject.classSubjectId,
+      students: [],
+    })),
+  );
+  const classSubjectIds = [...new Set(groups.map((group) => group.classSubjectId).filter(Boolean))];
+  if (!classSubjectIds.length) return { success: true, yearMissing: false, groups };
+
+  const context = await getTeacherContext();
+  if (!context) return { success: false, message: "Your teacher account could not be verified. Sign in again or contact the academy administrator." };
+  const { supabase } = context;
+
+  const subjectEnrollmentsResult = await supabase.from("student_subject_enrollments")
+    .select("id,student_enrollment_id,class_subject_id,status")
+    .in("class_subject_id", classSubjectIds)
+    .eq("status", "active");
+  if (subjectEnrollmentsResult.error) {
+    console.error("[teacher-dashboard] student subject enrollment query failed", {
+      code: subjectEnrollmentsResult.error.code,
+      message: subjectEnrollmentsResult.error.message,
+    });
+    return { success: false, message: "Students enrolled in your assigned subjects could not be loaded. Check your access and try again." };
+  }
+  const subjectEnrollments = asRows(subjectEnrollmentsResult.data);
+  const enrollmentIds = [...new Set(subjectEnrollments.flatMap((row) =>
+    typeof row.student_enrollment_id === "string" ? [row.student_enrollment_id] : [],
+  ))];
+  if (!enrollmentIds.length) return { success: true, yearMissing: false, groups };
+
+  const studentEnrollmentsResult = await supabase.from("student_enrollments")
+    .select("id,student_id,academic_year_id,roll_number,class_id,status")
+    .in("id", enrollmentIds)
+    .eq("academic_year_id", options.yearId)
+    .eq("status", "active");
+  if (studentEnrollmentsResult.error) {
+    console.error("[teacher-dashboard] current student enrollment query failed", {
+      code: studentEnrollmentsResult.error.code,
+      message: studentEnrollmentsResult.error.message,
+    });
+    return { success: false, message: "Current student enrollment records could not be loaded. Check your access and try again." };
+  }
+  const studentEnrollments = asRows(studentEnrollmentsResult.data);
+  const activeEnrollmentById = new Map(studentEnrollments.flatMap((row) =>
+    typeof row.id === "string" && typeof row.student_id === "string"
+      ? [[row.id, row] as const]
+      : [],
+  ));
+  const eligible = subjectEnrollments.flatMap((subjectEnrollment) => {
+    if (typeof subjectEnrollment.student_enrollment_id !== "string" || typeof subjectEnrollment.class_subject_id !== "string") return [];
+    const enrollment = activeEnrollmentById.get(subjectEnrollment.student_enrollment_id);
+    if (!enrollment || typeof enrollment.student_id !== "string") return [];
+    const group = groups.find((item) => item.classSubjectId === subjectEnrollment.class_subject_id);
+    if (!group || enrollment.class_id !== group.classId) return [];
+    return [{ group, enrollment }];
+  });
+  const studentIds = [...new Set(eligible.map(({ enrollment }) => enrollment.student_id as string))];
+  if (!studentIds.length) return { success: true, yearMissing: false, groups };
+
+  const studentsResult = await supabase.from("students")
+    .select("id,full_name,profile_picture_url,school_name")
+    .in("id", studentIds);
+  if (studentsResult.error) {
+    console.error("[teacher-dashboard] assigned student lookup failed", {
+      code: studentsResult.error.code,
+      message: studentsResult.error.message,
+    });
+    return { success: false, message: "Your assigned students could not be loaded. Check your access and try again." };
+  }
+  const studentsById = new Map(asRows(studentsResult.data).flatMap((row) =>
+    typeof row.id === "string" ? [[row.id, row] as const] : [],
+  ));
+  const rostered = new Set<string>();
+  for (const { group, enrollment } of eligible) {
+    const studentId = String(enrollment.student_id);
+    const student = studentsById.get(studentId);
+    if (!student || rostered.has(`${group.classId}:${group.subjectId}:${studentId}`)) continue;
+    rostered.add(`${group.classId}:${group.subjectId}:${studentId}`);
+    group.students.push({
+      id: studentId,
+      name: typeof student.full_name === "string" && student.full_name.trim() ? student.full_name : "Student",
+      rollNumber: typeof enrollment.roll_number === "string" && enrollment.roll_number.trim() ? enrollment.roll_number : "—",
+      profilePictureUrl: typeof student.profile_picture_url === "string" ? student.profile_picture_url : null,
+      schoolName: typeof student.school_name === "string" ? student.school_name : null,
+    });
+  }
+  return { success: true, yearMissing: false, groups };
+}
 
 export async function getTeacherScope(): Promise<TeacherScopeResult> {
   const context = await getTeacherContext();

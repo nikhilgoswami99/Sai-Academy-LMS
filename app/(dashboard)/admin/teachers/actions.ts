@@ -26,16 +26,27 @@ export async function listTeachers() {
   if (error) return { success: false as const, message: "Teacher records could not be loaded.", teachers: [] };
   const teachers = rows(data);
   const ids = teachers.map((t) => t.id).filter((id): id is string => typeof id === "string");
-  const [{ data: assignments }, { data: years }] = await Promise.all([
-    ids.length ? auth.admin.from("teacher_assignments").select("teacher_id,status,unassigned_at").in("teacher_id", ids) : Promise.resolve({ data: [] }),
+  const [yearResult, classResult] = await Promise.all([
     auth.admin.from("academic_years").select("id,name,is_current"),
+    auth.supabase.from("classes").select("*"),
   ]);
+  const assignmentResult = ids.length
+    ? await auth.supabase.from("teacher_assignments").select("id,teacher_id,class_id,batch_id,academic_year_id,assigned_at,unassigned_at,status").in("teacher_id", ids).order("assigned_at", { ascending: false })
+    : null;
+  const assignments = assignmentResult?.data ?? [];
+  const classRows = classResult.data;
+  if (assignmentResult?.error || classResult.error) return { success: false as const, message: "Teacher assignments could not be loaded.", teachers: [] };
   const assignmentRows = rows(assignments);
+  const classes = rows(classRows);
   return { success: true as const, teachers: teachers.map((t) => ({
     id: str(t, "id"), fullName: str(t, "full_name"), email: str(t, "email"), phone: str(t, "phone"),
     qualification: str(t, "qualification"), specialization: str(t, "specialization"), joiningDate: str(t, "joining_date"), status: str(t, "status"), profilePictureUrl: str(t, "profile_picture_url"),
     assignments: assignmentRows.filter((a) => a.teacher_id === t.id).length,
-  })), years: rows(years).map((y) => ({ id: str(y, "id"), label: str(y, "name"), current: y.is_current === true })),
+    assignmentRows: assignmentRows.filter((a) => a.teacher_id === t.id).map((a) => ({
+      id: str(a, "id"), classId: str(a, "class_id"), batchId: str(a, "batch_id"), status: str(a, "status"), assignedAt: str(a, "assigned_at"), unassignedAt: str(a, "unassigned_at"),
+      className: optionLabel(classes.find((c) => c.id === a.class_id) ?? {}, ["name", "class_code"], "Class"),
+    })),
+  })), years: rows(yearResult.data).map((y) => ({ id: str(y, "id"), label: str(y, "name"), current: y.is_current === true })),
     classes: [], batches: [],
   };
 }
@@ -248,6 +259,88 @@ export async function setTeacherAssignmentStatus(idInput: unknown, statusInput: 
   const status = String(statusInput);
   const { error } = await auth.admin.from("teacher_assignments").update({ status, unassigned_at: status === "inactive" ? new Date().toISOString().slice(0, 10) : null }).eq("id", idInput);
   if (error) return { success: false as const, message: "Assignment status could not be updated." };
+  revalidatePath("/admin/teachers");
+  return { success: true as const };
+}
+
+export async function deassignTeacherClass(idInput: unknown) {
+  const auth = await getSuperAdminContext();
+  if (!auth.success) return { success: false as const, message: auth.message };
+  if (typeof idInput !== "string" || !zUuid(idInput)) return { success: false as const, message: "Invalid assignment." };
+
+  const { data: assignment, error: lookupError } = await auth.supabase.from("teacher_assignments")
+    .select("id,class_id,batch_id,status").eq("id", idInput).maybeSingle();
+  if (lookupError) return { success: false as const, message: "The assignment could not be verified. No changes were made." };
+  if (!assignment) return { success: false as const, message: "Assignment not found." };
+  if (!assignment.class_id || assignment.batch_id !== null) return { success: false as const, message: "Only class assignments can be deassigned here." };
+  if (assignment.status !== "active") return { success: false as const, message: "This assignment is already inactive." };
+
+  const now = new Date();
+  const timestamp = now.toISOString();
+  const today = timestamp.slice(0, 10);
+  const { data: activeSubjects, error: subjectLookupError } = await auth.supabase.from("teacher_subject_assignments")
+    .select("id").eq("teacher_assignment_id", assignment.id).eq("status", "active");
+  if (subjectLookupError) return { success: false as const, message: "Linked subject assignments could not be verified. No changes were made." };
+  const subjectIds = (activeSubjects ?? []).map(({ id }) => id);
+
+  if (subjectIds.length) {
+    const { error } = await auth.supabase.from("teacher_subject_assignments")
+      .update({ status: "inactive", unassigned_at: timestamp }).in("id", subjectIds).eq("status", "active");
+    if (error) return { success: false as const, message: "Linked subject assignments could not be deassigned. No class assignment changes were made." };
+  }
+
+  const { data: updated, error: parentError } = await auth.supabase.from("teacher_assignments")
+    .update({ status: "inactive", unassigned_at: today, updated_at: timestamp })
+    .eq("id", assignment.id).eq("status", "active").not("class_id", "is", null).is("batch_id", null).select("id").maybeSingle();
+  if (parentError || !updated) {
+    // PostgREST can return an uncertain transport error after the database has
+    // committed. Re-read before compensating so an inactive parent is never
+    // left with reactivated subject assignments.
+    const { data: currentParent, error: verifyError } = await auth.supabase.from("teacher_assignments")
+      .select("status").eq("id", assignment.id).maybeSingle();
+    if (currentParent?.status === "inactive") {
+      revalidatePath("/admin/teachers");
+      return { success: true as const };
+    }
+    if (verifyError) {
+      return { success: false as const, message: "The update result could not be confirmed. Refresh the page and check this assignment before retrying." };
+    }
+    // Compensate only the subject rows captured as active before this operation.
+    if (subjectIds.length) {
+      const rollback = await auth.supabase.from("teacher_subject_assignments")
+        .update({ status: "active", unassigned_at: null }).in("id", subjectIds).eq("status", "inactive");
+      if (rollback.error) {
+        console.error("[teacher-deassignment] subject rollback failed", { assignmentId: assignment.id, code: rollback.error.code });
+        return { success: false as const, message: "The class assignment could not be updated and subject rollback failed. Please have an administrator review this assignment." };
+      }
+    }
+    return { success: false as const, message: "Assignment could not be deassigned. It may have already been changed; refresh and try again." };
+  }
+
+  revalidatePath("/admin/teachers");
+  return { success: true as const };
+}
+
+export async function removeMistakenTeacherClassAssignment(idInput: unknown) {
+  const auth = await getSuperAdminContext();
+  if (!auth.success) return { success: false as const, message: auth.message };
+  if (typeof idInput !== "string" || !zUuid(idInput)) return { success: false as const, message: "Invalid assignment." };
+
+  const { error } = await auth.supabase.rpc("remove_mistaken_teacher_class_assignment", {
+    p_teacher_assignment_id: idInput,
+  });
+  if (error) {
+    console.error("[teacher-assignment-removal] RPC failed", { code: error.code });
+    const message = error.code === "P0002"
+      ? "Assignment not found. It may already have been removed."
+      : error.code === "22023"
+        ? "Only class assignments can be permanently removed."
+        : error.code === "42501" || error.code === "28000"
+          ? "Your account is not authorized to remove this assignment."
+          : "The assignment could not be permanently removed. Refresh the page and try again.";
+    return { success: false as const, message };
+  }
+
   revalidatePath("/admin/teachers");
   return { success: true as const };
 }

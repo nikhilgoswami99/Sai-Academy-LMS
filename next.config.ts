@@ -3,9 +3,11 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactCompiler: true,
   experimental: {
+    // Proxy must forward the complete multipart request to the Server Action.
+    proxyClientMaxBodySize: "30mb",
     serverActions: {
-      // Allow the multipart boundary and action metadata around a 1 MB image.
-      bodySizeLimit: "2mb",
+      // Allow a 25 MiB materials file plus multipart form overhead.
+      bodySizeLimit: "27mb",
     },
   },
 };

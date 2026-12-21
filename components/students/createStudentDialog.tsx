@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { getStudentAdmissionOptions, getStudentAdmissionSubjects, createStudentAdmission, type AdmissionOption } from "@/app/(dashboard)/admin/students/actions";
 import { studentAdmissionSchema, type StudentAdmissionFormInput, type StudentAdmissionInput } from "@/lib/validation/student";
+import { allowedBoardsForClass, boardKindFromLabel } from "@/lib/admission/board-rules";
 
 type Options = { classes: AdmissionOption[]; boards: AdmissionOption[]; academicYears: AdmissionOption[] };
 
@@ -39,6 +40,12 @@ export function CreateStudentDialog() {
   const selectedClassId = watch("classId");
   const selectedAcademicYearId = watch("academicYearId");
   const selectedClassSubjectIds = watch("classSubjectIds") ?? [];
+  const selectedClassLabel = options?.classes.find((item) => item.id === selectedClassId)?.label ?? "";
+  const permittedBoards = allowedBoardsForClass(selectedClassLabel);
+  const visibleBoards = options?.boards.filter((board) => {
+    const kind = boardKindFromLabel(board.label);
+    return kind !== null && permittedBoards.includes(kind);
+  }) ?? [];
 
   async function loadSubjectOptions(boardId: string, classId: string, academicYearId: string) {
     const requestId = ++subjectOptionsRequest.current;
@@ -65,8 +72,19 @@ export function CreateStudentDialog() {
 
   function updateAdmissionScope(name: "boardId" | "classId" | "academicYearId", event: React.ChangeEvent<HTMLSelectElement>) {
     setValue(name, event.currentTarget.value, { shouldDirty: true, shouldTouch: true, shouldValidate: true });
-    const boardId = name === "boardId" ? event.currentTarget.value : getValues("boardId");
     const classId = name === "classId" ? event.currentTarget.value : getValues("classId");
+    let boardId = name === "boardId" ? event.currentTarget.value : getValues("boardId");
+    if (name === "classId") {
+      const classLabel = options?.classes.find((item) => item.id === classId)?.label ?? "";
+      const permitted = allowedBoardsForClass(classLabel);
+      const selectedBoardLabel = options?.boards.find((item) => item.id === boardId)?.label ?? "";
+      const selectedKind = boardKindFromLabel(selectedBoardLabel);
+      if (!selectedKind || !permitted.includes(selectedKind)) {
+        boardId = "";
+        setValue("boardId", "", { shouldDirty: true, shouldValidate: true });
+        clearErrors("boardId");
+      }
+    }
     const academicYearId = name === "academicYearId" ? event.currentTarget.value : getValues("academicYearId");
     void loadSubjectOptions(boardId, classId, academicYearId);
   }
@@ -175,7 +193,7 @@ export function CreateStudentDialog() {
 
           <Section title="Academic and admission details">
             <Field label="Class" error={message("classId")}><select {...register("classId", { onChange: (event) => updateAdmissionScope("classId", event) })} aria-invalid={Boolean(errors.classId)} className={selectClass}><option value="">Select class</option>{options?.classes.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
-            <Field label="Board" error={message("boardId")}><select {...register("boardId", { onChange: (event) => updateAdmissionScope("boardId", event) })} aria-invalid={Boolean(errors.boardId)} className={selectClass}><option value="">Select board</option>{options?.boards.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
+            <Field label="Board" error={message("boardId")}><select {...register("boardId", { onChange: (event) => updateAdmissionScope("boardId", event) })} aria-invalid={Boolean(errors.boardId)} disabled={!selectedClassId || !visibleBoards.length || submitting} className={selectClass}><option value="">{selectedClassId ? "Select board" : "Select class first"}</option>{visibleBoards.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
             <Field label="Academic year" error={message("academicYearId")}><select {...register("academicYearId", { onChange: (event) => updateAdmissionScope("academicYearId", event) })} aria-invalid={Boolean(errors.academicYearId)} className={selectClass}><option value="">Select academic year</option>{options?.academicYears.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></Field>
             {selectedBoardId && selectedClassId && selectedAcademicYearId && <div className="space-y-2 sm:col-span-2">
               <p className="text-sm font-medium">Subjects</p>

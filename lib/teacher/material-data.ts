@@ -2,7 +2,7 @@ import "server-only";
 import { getTeacherContext } from "@/lib/auth/teacher";
 import type { TeacherRow } from "@/lib/teacher/assigned-data";
 
-export type MaterialSubjectOption = { id: string; label: string; classWideAllowed: boolean; batches: { id: string; label: string }[] };
+export type MaterialSubjectOption = { id: string; label: string; classSubjectId: string; classWideAllowed: boolean; batches: { id: string; label: string }[] };
 export type MaterialClassOption = { id: string; label: string; subjects: MaterialSubjectOption[] };
 
 const rows = (value: unknown): TeacherRow[] => Array.isArray(value) ? value as TeacherRow[] : [];
@@ -13,17 +13,42 @@ const label = (row: TeacherRow, fallback: string, ...keys: string[]) => {
   return fallback;
 };
 
+function logMaterialDataError(operation: string, error: unknown) {
+  const fields = error && typeof error === "object" ? error as Record<string, unknown> : {};
+  const read = (key: string) => {
+    try {
+      const value = fields[key];
+      return typeof value === "string" ? value : null;
+    } catch {
+      return null;
+    }
+  };
+  console.error(`[teacher-materials] ${operation} failed`, {
+    message: read("message"),
+    code: read("code"),
+    details: read("details"),
+    hint: read("hint"),
+    stack: read("stack"),
+  });
+}
+
 export async function getTeacherMaterialOptions() {
+  const diagnose = (event: string, details: Record<string, number | boolean>) => {
+    if (process.env.NODE_ENV !== "production") console.info(`[teacher-materials] ${event}`, details);
+  };
   const context = await getTeacherContext();
   if (!context) return { success: false as const, kind: "unauthorized" as const, message: "Your teacher account could not be verified. Sign in again or contact the academy administrator." };
 
   const { supabase, teacher } = context;
   const yearResult = await supabase.from("academic_years").select("id").eq("is_current", true).maybeSingle();
   if (yearResult.error) {
-    console.error("[teacher-materials] current academic year lookup failed", yearResult.error);
+    logMaterialDataError("current academic year lookup", yearResult.error);
     return { success: false as const, kind: "error" as const, message: "The current academic year could not be loaded. Try again later." };
   }
-  if (!yearResult.data) return { success: true as const, yearMissing: true, classes: [] as MaterialClassOption[] };
+  if (!yearResult.data) {
+    diagnose("upload options unavailable: no visible current academic year", { hasCurrentYear: false });
+    return { success: true as const, yearMissing: true, yearId: null, classes: [] as MaterialClassOption[] };
+  }
   const yearId = yearResult.data.id;
 
   const assignmentsResult = await supabase
@@ -38,12 +63,15 @@ export async function getTeacherMaterialOptions() {
     .eq("teacher_assignments.academic_year_id", yearId);
 
   if (assignmentsResult.error) {
-    console.error("[teacher-materials] subject assignment lookup failed", assignmentsResult.error);
+    logMaterialDataError("subject assignment lookup", assignmentsResult.error);
     return { success: false as const, kind: "error" as const, message: "Your assigned subjects and classes could not be loaded. Check your access and try again." };
   }
 
-  const classMap = new Map<string, { label: string; subjects: Map<string, { label: string; classWideAllowed: boolean; batches: Map<string, string> }> }>();
-  for (const item of rows(assignmentsResult.data)) {
+  const assignmentRows = rows(assignmentsResult.data);
+  let incompleteRows = 0;
+  let classMismatchRows = 0;
+  const classMap = new Map<string, { label: string; subjects: Map<string, { label: string; classSubjectId: string; classWideAllowed: boolean; batches: Map<string, string> }> }>();
+  for (const item of assignmentRows) {
     const classSubject = relation(item.class_subjects);
     const assignment = relation(item.teacher_assignments);
     const subject = relation(classSubject?.subjects);
@@ -51,13 +79,19 @@ export async function getTeacherMaterialOptions() {
     const batch = relation(assignment?.batches);
     const classId = id(classSubject?.class_id);
     const subjectId = id(classSubject?.subject_id) ?? id(subject?.id);
-    if (!classId || !subjectId || !classSubject || !assignment || !subject || !classRecord) continue;
+    if (!classId || !subjectId || !classSubject || !assignment || !subject || !classRecord || !id(classSubject.id)) {
+      incompleteRows += 1;
+      continue;
+    }
 
     const assignmentClassId = id(assignment.class_id) ?? id(batch?.class_id);
-    if (assignmentClassId !== classId) continue;
+    if (assignmentClassId !== classId) {
+      classMismatchRows += 1;
+      continue;
+    }
 
     const classOption = classMap.get(classId) ?? { label: label(classRecord, "Assigned class", "name", "class_name", "label"), subjects: new Map() };
-    const subjectOption = classOption.subjects.get(subjectId) ?? { label: label(subject, "Assigned subject", "name", "subject_name", "label"), classWideAllowed: false, batches: new Map<string, string>() };
+    const subjectOption = classOption.subjects.get(subjectId) ?? { label: label(subject, "Assigned subject", "name", "subject_name", "label"), classSubjectId: id(classSubject.id) ?? "", classWideAllowed: false, batches: new Map<string, string>() };
     if (id(assignment.class_id) === classId) subjectOption.classWideAllowed = true;
     const batchId = id(assignment.batch_id);
     if (batchId && batch) subjectOption.batches.set(batchId, label(batch, "Assigned batch", "name", "batch_name", "label"));
@@ -71,9 +105,20 @@ export async function getTeacherMaterialOptions() {
     subjects: [...item.subjects.entries()].map(([subjectId, subject]) => ({
       id: subjectId,
       label: subject.label,
+      classSubjectId: subject.classSubjectId,
       classWideAllowed: subject.classWideAllowed,
       batches: [...subject.batches.entries()].map(([batchId, label]) => ({ id: batchId, label })),
     })),
   }));
-  return { success: true as const, yearMissing: false, classes };
+  if (!classes.length) {
+    diagnose("upload options empty after assignment lookup", {
+      hasCurrentYear: true,
+      assignmentRows: assignmentRows.length,
+      incompleteRows,
+      classMismatchRows,
+      eligibleClasses: classes.length,
+      eligibleSubjects: 0,
+    });
+  }
+  return { success: true as const, yearMissing: false, yearId, classes };
 }

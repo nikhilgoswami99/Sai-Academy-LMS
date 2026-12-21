@@ -25,13 +25,9 @@ export function validateMaterialFile(file: File) {
 }
 
 export const materialMetadataSchema = z.object({
-  classId: z.uuid("Select an assigned class."),
-  subject: z.string().trim().min(1, "Select a subject."),
-  visibility: z.enum(["class", "batch"]),
+  classSubjectId: z.uuid("Select an assigned class subject."),
   batchId: z.string().optional(),
   title: z.string().trim().min(1, "Enter a title.").max(200),
   description: z.string().trim().max(2000).optional(),
-  type: z.enum(["Note", "Assignment", "Resource", "Recording"]),
-}).refine((data) => data.visibility !== "batch" || Boolean(data.batchId), {
-  message: "Select an assigned batch.", path: ["batchId"],
+  type: z.enum(["note", "assignment", "resource", "recording"]),
 });
