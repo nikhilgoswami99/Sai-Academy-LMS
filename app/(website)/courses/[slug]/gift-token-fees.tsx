@@ -26,9 +26,9 @@ const tokens = [
   {
     id: 1,
     classes: "XII",
-    months: 2,
-    feePerSubject: 1500,
-    totalFee: 1500 * 2,
+    months: "January and February",
+    feePerSubject: 2000,
+    totalFee: 2000 * 2,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -40,9 +40,9 @@ const tokens = [
   {
     id: 2,
     classes: "XI",
-    months: 3,
-    feePerSubject: 1500,
-    totalFee: 1500 * 3,
+    months: "January and February",
+    feePerSubject: 2000,
+    totalFee: 2000 * 2,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -54,9 +54,9 @@ const tokens = [
   {
     id: 3,
     classes: "X (CBSE)",
-    months: 2,
-    feePerSubject: 1200,
-    totalFee: 1200 * 2,
+    months: "January and February",
+    feePerSubject: 1500,
+    totalFee: 1500 * 2,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -68,9 +68,9 @@ const tokens = [
   {
     id: 4,
     classes: "IX (CBSE)",
-    months: 3,
-    feePerSubject: 1200,
-    totalFee: 1200 * 3,
+    months: "January and February",
+    feePerSubject: 1500,
+    totalFee: 1500 * 2,
     discount: 50,
     payment: "One-time payment",
     includes: [
@@ -82,10 +82,10 @@ const tokens = [
   {
     id: 5,
     classes: "VI, VII, VIII",
-    months: 3,
+    months: "January and February",
     feePerSubject: 750,
-    totalFee: 750 * 3,
-    discount: 50,
+    totalFee: 750 * 2,
+    discount: 35,
     payment: "One-time payment",
     includes: [
       "Crash course access",
@@ -96,10 +96,10 @@ const tokens = [
   {
     id: 6,
     classes: "III, IV, V",
-    months: 3,
+    months: "January and February",
     feePerSubject: 625,
-    totalFee: 625 * 3,
-    discount: 40,
+    totalFee: 625 * 2,
+    discount: 30,
     payment: "One-time payment",
     includes: [
       "Full crash course access",
@@ -128,8 +128,11 @@ const formatCurrency = (amount: number) =>
   }).format(amount);
 
 function getDiscountRate(token: GiftToken, subjectCount: number) {
-  if (token.id <= 2) return subjectCount === 1 ? 40 : 50;
-  if (token.id <= 4) return subjectCount <= 2 ? 40 : 50;
+  if (token.id <= 4) {
+    if (subjectCount === 1) return 40;
+    if (subjectCount === 2) return 45;
+    return 50;
+  }
   return token.discount;
 }
 
@@ -217,10 +220,10 @@ function GiftTokenDetails({
                 </span>
                 <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-amber-800">
                   <Gift aria-hidden="true" size={14} />
-                  Christmas Offer
+                  New Year Offer
                 </span>
                 <span className="mt-1 text-[12px] leading-4">
-                  Christmas Offer
+                  New Year Offer
                 </span>
               </div>
             </div>
@@ -410,7 +413,7 @@ function EnrollStepDialog({
       {step === 1 ? (
         <>
         <p className="rounded-lg border border-brand-red/20 bg-brand-red/5 px-4 py-3 text-sm font-medium text-brand-red">
-          Christmas Offer.
+          New Year Offer.
         </p>
         <form onSubmit={continueToPayment} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -720,7 +723,7 @@ export function GiftTokenFees() {
   return (
     <section aria-labelledby="gift-token-heading">
       <p className="mb-5 w-fit rounded-lg border border-brand-red/20 bg-brand-red/5 px-4 py-3 text-sm font-bold text-brand-red">
-        Christmas Offer.
+        New Year Offer.
       </p>
       <div className="mb-8 max-w-2xl">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-red">
@@ -738,7 +741,7 @@ export function GiftTokenFees() {
           </h3>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-amber-800">
             <Gift aria-hidden="true" size={14} />
-            Christmas Offer
+            New Year Offer
           </span>
         </div>
         <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">
@@ -771,11 +774,11 @@ export function GiftTokenFees() {
               </span>
               <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-300/70 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.1em] text-amber-800">
                 <Gift aria-hidden="true" size={14} />
-                Christmas Offer
+                New Year Offer
               </span>
               <span className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 <CalendarDays aria-hidden="true" size={13} />
-                Christmas Offer
+                New Year Offer
               </span>
               <span className="mt-3 flex flex-wrap items-start justify-between gap-2">
                 <span className="text-lg font-bold tracking-tight">
@@ -786,7 +789,7 @@ export function GiftTokenFees() {
                 </span>
               </span>
               <span className="mt-1 block text-xs text-muted-foreground">
-                {token.months} months
+                {token.months}
               </span>
               <label
                 htmlFor={`subjects-${token.id}`}
@@ -875,7 +878,7 @@ export function GiftTokenFees() {
                   photocopy amount separately at the office.
                 </p>
                 <p>
-                  2. ARK course students pay A+ fees of ₹100 per subject for 2 months separately at the office.
+                  2. (i) March till exams included <br />(ii) March next session not included
                 </p>
                 <p>
                   3. New Students will have to pay RS 100 registration fee at the office.
@@ -916,7 +919,7 @@ export function GiftTokenFees() {
       </div>
 
       <p className="mt-8 rounded-xl border border-border bg-secondary/60 px-5 py-4 text-center text-sm font-medium leading-6 text-foreground">
-        Christmas Offer under Gift Token 8.
+        New Year Offer under Gift Token 8.
       </p>
       <p className="mt-2 text-center font-serif text-sm font-bold leading-6 text-red-600" style={{ fontFamily: '"Times New Roman", Times, serif' }}>
         SAI ACADEMY reserves the right to amend the fees, offers, and related terms at any time.
