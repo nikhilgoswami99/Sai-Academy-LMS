@@ -26,25 +26,45 @@ export async function listTeachers() {
   if (error) return { success: false as const, message: "Teacher records could not be loaded.", teachers: [] };
   const teachers = rows(data);
   const ids = teachers.map((t) => t.id).filter((id): id is string => typeof id === "string");
-  const [yearResult, classResult] = await Promise.all([
+  const [yearResult, classResult, batchResult] = await Promise.all([
     auth.admin.from("academic_years").select("id,name,is_current"),
     auth.supabase.from("classes").select("*"),
+    auth.supabase.from("batches").select("*"),
   ]);
   const assignmentResult = ids.length
     ? await auth.supabase.from("teacher_assignments").select("id,teacher_id,class_id,batch_id,academic_year_id,assigned_at,unassigned_at,status").in("teacher_id", ids).order("assigned_at", { ascending: false })
     : null;
   const assignments = assignmentResult?.data ?? [];
   const classRows = classResult.data;
-  if (assignmentResult?.error || classResult.error) return { success: false as const, message: "Teacher assignments could not be loaded.", teachers: [] };
+  if (assignmentResult?.error || classResult.error || batchResult.error) return { success: false as const, message: "Teacher assignments could not be loaded.", teachers: [] };
   const assignmentRows = rows(assignments);
   const classes = rows(classRows);
+  const batches = rows(batchResult.data);
+  const years = rows(yearResult.data);
+  const assignmentIds = assignmentRows.map((a) => a.id).filter((id): id is string => typeof id === "string");
+  const subjectResult = assignmentIds.length ? await auth.supabase.from("teacher_subject_assignments").select("teacher_assignment_id,class_subjects!inner(subjects!inner(name),boards(name,board_name))").in("teacher_assignment_id", assignmentIds).eq("status", "active") : { data: [], error: null };
+  if (subjectResult.error) return { success: false as const, message: "Teacher subject assignments could not be loaded.", teachers: [] };
+  const subjectNameByAssignment = new Map<string, string[]>();
+  for (const item of rows(subjectResult.data)) {
+    const cs = Array.isArray(item.class_subjects) ? item.class_subjects[0] as Row : item.class_subjects as Row;
+    const subject = Array.isArray(cs?.subjects) ? cs.subjects[0] as Row : cs?.subjects as Row;
+    const board = Array.isArray(cs?.boards) ? cs.boards[0] as Row : cs?.boards as Row;
+    const name = str(subject ?? {}, "name");
+    const boardName = typeof board?.name === "string" ? board.name : typeof board?.board_name === "string" ? board.board_name : "";
+    const assignmentId = str(item, "teacher_assignment_id");
+    if (!assignmentId || !name) continue;
+    const value = boardName ? `${name} (${boardName})` : name;
+    subjectNameByAssignment.set(assignmentId, [...(subjectNameByAssignment.get(assignmentId) ?? []), value]);
+  }
   return { success: true as const, teachers: teachers.map((t) => ({
     id: str(t, "id"), fullName: str(t, "full_name"), email: str(t, "email"), phone: str(t, "phone"),
     qualification: str(t, "qualification"), specialization: str(t, "specialization"), joiningDate: str(t, "joining_date"), status: str(t, "status"), profilePictureUrl: str(t, "profile_picture_url"),
     assignments: assignmentRows.filter((a) => a.teacher_id === t.id).length,
     assignmentRows: assignmentRows.filter((a) => a.teacher_id === t.id).map((a) => ({
       id: str(a, "id"), classId: str(a, "class_id"), batchId: str(a, "batch_id"), status: str(a, "status"), assignedAt: str(a, "assigned_at"), unassignedAt: str(a, "unassigned_at"),
-      className: optionLabel(classes.find((c) => c.id === a.class_id) ?? {}, ["name", "class_code"], "Class"),
+      className: a.batch_id ? optionLabel(batches.find((b) => b.id === a.batch_id) ?? {}, ["batch_name", "name", "label"], "Batch") : optionLabel(classes.find((c) => c.id === a.class_id) ?? {}, ["name", "class_code"], "Class"),
+      yearName: optionLabel(years.find((y) => y.id === a.academic_year_id) ?? {}, ["name", "academic_year", "year_name", "label"], "Academic year"),
+      subjects: subjectNameByAssignment.get(str(a, "id")) ?? [],
     })),
   })), years: rows(yearResult.data).map((y) => ({ id: str(y, "id"), label: str(y, "name"), current: y.is_current === true })),
     classes: [], batches: [],
@@ -141,6 +161,12 @@ export async function createTeacher(input: unknown) {
     }
     teacherId = teacher.data.id;
 
+    const verifiedProfile = await auth.admin.from("profiles").select("must_change_password").eq("id", userId).maybeSingle();
+    if (verifiedProfile.error || !verifiedProfile.data || verifiedProfile.data.must_change_password !== true) {
+      await removeTeacherProvisioningRows(auth.admin, userId, teacherId);
+      return { success: false as const, message: "Teacher account setup failed because the required first-login password change could not be confirmed. No teacher account was kept." };
+    }
+
     const role = await auth.admin.from("user_roles").insert({ user_id: userId, role_id: TEACHER_ROLE_ID });
     if (role.error) {
       if (role.status >= 400 && role.status < 500) {
@@ -156,6 +182,70 @@ export async function createTeacher(input: unknown) {
   } catch (error) {
     return provisioningError("unexpected teacher provisioning error", error);
   }
+}
+
+export async function getTeacherSubjectAssignment(input: unknown) {
+  const auth = await getSuperAdminContext();
+  if (!auth.success) return { success: false as const, message: auth.message };
+  if (!input || typeof input !== "object" || typeof (input as Row).assignmentId !== "string" || !zUuid((input as Row).assignmentId as string)) return { success: false as const, message: "Invalid teacher assignment." };
+  const assignmentId = (input as Row).assignmentId as string;
+  const { data: assignment, error } = await auth.supabase.from("teacher_assignments").select("id,teacher_id,class_id,batch_id,academic_year_id,status,unassigned_at").eq("id", assignmentId).maybeSingle();
+  if (error || !assignment) return { success: false as const, message: "Teacher assignment could not be loaded." };
+  const teacherResult = await auth.supabase.from("teachers").select("full_name").eq("id", assignment.teacher_id).maybeSingle();
+  const yearResult = await auth.supabase.from("academic_years").select("*").eq("id", assignment.academic_year_id).maybeSingle();
+  const batchResult = assignment.batch_id ? await auth.supabase.from("batches").select("*").eq("id", assignment.batch_id).maybeSingle() : null;
+  const classId = assignment.class_id ?? batchResult?.data?.class_id;
+  const classResult = typeof classId === "string" ? await auth.supabase.from("classes").select("*").eq("id", classId).maybeSingle() : null;
+  if (teacherResult.error || yearResult.error || batchResult?.error || classResult?.error || !yearResult?.data || !classResult?.data) return { success: false as const, message: "Assignment details could not be loaded." };
+  const subjectResult = await auth.supabase.from("class_subjects").select("id,board_id,class_id,academic_year_id,status,subject_id,subjects!inner(*),boards(*)").eq("class_id", classId).eq("academic_year_id", assignment.academic_year_id).eq("status", "active").eq("subjects.status", "active");
+  if (subjectResult.error) return { success: false as const, message: "Available subjects could not be loaded. Check class subject access." };
+  const existingResult = await auth.supabase.from("teacher_subject_assignments").select("id,class_subject_id,status,unassigned_at").eq("teacher_assignment_id", assignmentId);
+  if (existingResult.error) return { success: false as const, message: "Current subject assignments could not be loaded." };
+  const relationRow = (value: unknown): Row => Array.isArray(value) ? (value[0] as Row ?? {}) : value && typeof value === "object" ? value as Row : {};
+  const display = (row: Row, keys: string[], fallback: string) => keys.map((key) => row[key]).find((value) => typeof value === "string" && value.trim()) as string | undefined ?? fallback;
+  return { success: true as const, assignment: { id: assignment.id, active: assignment.status === "active" && !assignment.unassigned_at, teacherName: teacherResult.data?.full_name ?? "Teacher", year: display(yearResult.data as Row, ["name", "academic_year", "year_name", "label"], "Academic year"), type: assignment.batch_id ? "Batch" : "Class", targetName: assignment.batch_id ? display(batchResult!.data as Row, ["batch_name", "name", "label"], "Batch") : display(classResult!.data as Row, ["name", "class_name", "label"], "Class") }, subjects: rows(subjectResult.data).map((subject) => { const details = relationRow(subject.subjects); const board = relationRow(subject.boards); return { id: str(subject, "id"), subjectName: display(details, ["name", "subject_name", "label"], "Subject"), boardName: display(board, ["name", "board_name", "label"], "Board not specified"), assigned: rows(existingResult.data).some((item) => item.class_subject_id === subject.id && item.status === "active" && !item.unassigned_at) }; }), history: rows(existingResult.data).map((item) => ({ id: str(item, "id"), classSubjectId: str(item, "class_subject_id"), status: str(item, "status") })) };
+}
+
+export async function saveTeacherSubjectAssignments(input: unknown) {
+  const auth = await getSuperAdminContext();
+  if (!auth.success) return { success: false as const, message: auth.message };
+  if (!input || typeof input !== "object") return { success: false as const, message: "Invalid subject assignment." };
+  const value = input as Row;
+  if (typeof value.assignmentId !== "string" || !zUuid(value.assignmentId) || !Array.isArray(value.classSubjectIds) || value.classSubjectIds.length > 200 || value.classSubjectIds.some((id) => typeof id !== "string" || !zUuid(id)) || new Set(value.classSubjectIds).size !== value.classSubjectIds.length) return { success: false as const, message: "Select valid subjects and try again." };
+  const selected = value.classSubjectIds as string[];
+  const { data: assignment, error: assignmentError } = await auth.supabase.from("teacher_assignments").select("id,class_id,batch_id,academic_year_id,status,unassigned_at").eq("id", value.assignmentId).maybeSingle();
+  if (assignmentError || !assignment) return { success: false as const, message: "Teacher assignment could not be verified." };
+  if (assignment.status !== "active" || assignment.unassigned_at) return { success: false as const, message: "This teacher assignment is inactive. Reactivate it before managing subjects." };
+  const batch = assignment.batch_id ? await auth.supabase.from("batches").select("class_id,academic_year_id").eq("id", assignment.batch_id).maybeSingle() : null;
+  const classId = assignment.class_id ?? batch?.data?.class_id;
+  if (!classId || (batch && (batch.error || batch.data?.academic_year_id !== assignment.academic_year_id))) return { success: false as const, message: "Batch class or academic year could not be verified." };
+  const available = await auth.supabase.from("class_subjects").select("id").eq("class_id", classId).eq("academic_year_id", assignment.academic_year_id).eq("status", "active");
+  if (available.error) return { success: false as const, message: "Available class subjects could not be verified." };
+  const allowed = new Set(rows(available.data).map((row) => row.id));
+  if (selected.some((id) => !allowed.has(id))) return { success: false as const, message: "A selected subject does not belong to this class and academic year. Reload the list and try again." };
+  const history = await auth.supabase.from("teacher_subject_assignments").select("id,class_subject_id,status").eq("teacher_assignment_id", value.assignmentId);
+  if (history.error) return { success: false as const, message: "Subject assignment history could not be loaded." };
+  const current = rows(history.data);
+  const now = new Date().toISOString();
+  const toReactivate = current.filter((row) => selected.includes(String(row.class_subject_id)) && row.status !== "active");
+  const toDeactivate = current.filter((row) => !selected.includes(String(row.class_subject_id)) && row.status === "active");
+  const known = new Set(current.map((row) => row.class_subject_id));
+  const toInsert = selected.filter((id) => !known.has(id));
+  if (toReactivate.length) {
+    const result = await auth.supabase.from("teacher_subject_assignments").update({ status: "active", unassigned_at: null }).in("id", toReactivate.map((row) => String(row.id)));
+    if (result.error) return { success: false as const, message: "An inactive subject assignment could not be reactivated." };
+  }
+  if (toInsert.length) {
+    const result = await auth.supabase.from("teacher_subject_assignments").insert(toInsert.map((class_subject_id) => ({ teacher_assignment_id: value.assignmentId, class_subject_id, status: "active", assigned_at: now, unassigned_at: null })));
+    if (result.error) return { success: false as const, message: result.error.code === "23505" ? "A subject assignment already exists. Reload and try again." : result.error.code === "42501" ? "You do not have permission to manage these subjects." : "One or more subjects were rejected. Verify class, academic year, and assignment status before retrying." };
+  }
+  if (toDeactivate.length) {
+    const result = await auth.supabase.from("teacher_subject_assignments").update({ status: "inactive", unassigned_at: now }).in("id", toDeactivate.map((row) => String(row.id))).eq("status", "active");
+    if (result.error) return { success: false as const, message: "Selected subjects were saved, but removed subjects could not be deactivated. Reload to review the assignment." };
+  }
+  revalidatePath("/admin/teachers");
+  revalidatePath("/teacher");
+  return { success: true as const, message: "Teacher subjects saved." };
 }
 
 export async function updateTeacher(input: unknown) {

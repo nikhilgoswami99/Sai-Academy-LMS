@@ -70,7 +70,7 @@ export async function getTeacherMaterialOptions() {
   const assignmentRows = rows(assignmentsResult.data);
   let incompleteRows = 0;
   let classMismatchRows = 0;
-  const classMap = new Map<string, { label: string; subjects: Map<string, { label: string; classSubjectId: string; classWideAllowed: boolean; batches: Map<string, string> }> }>();
+  const classMap = new Map<string, { label: string; subjects: Map<string, { id: string; label: string; classSubjectId: string; classWideAllowed: boolean; batches: Map<string, string> }> }>();
   for (const item of assignmentRows) {
     const classSubject = relation(item.class_subjects);
     const assignment = relation(item.teacher_assignments);
@@ -91,19 +91,22 @@ export async function getTeacherMaterialOptions() {
     }
 
     const classOption = classMap.get(classId) ?? { label: label(classRecord, "Assigned class", "name", "class_name", "label"), subjects: new Map() };
-    const subjectOption = classOption.subjects.get(subjectId) ?? { label: label(subject, "Assigned subject", "name", "subject_name", "label"), classSubjectId: id(classSubject.id) ?? "", classWideAllowed: false, batches: new Map<string, string>() };
+    const classSubjectId = id(classSubject.id) ?? "";
+    // Keep board-specific class_subject rows separate even when they point to
+    // the same subject record. The class_subject id is the assignment unit.
+    const subjectOption = classOption.subjects.get(classSubjectId) ?? { id: subjectId, label: label(subject, "Assigned subject", "name", "subject_name", "label"), classSubjectId, classWideAllowed: false, batches: new Map<string, string>() };
     if (id(assignment.class_id) === classId) subjectOption.classWideAllowed = true;
     const batchId = id(assignment.batch_id);
     if (batchId && batch) subjectOption.batches.set(batchId, label(batch, "Assigned batch", "name", "batch_name", "label"));
-    classOption.subjects.set(subjectId, subjectOption);
+    classOption.subjects.set(classSubjectId, subjectOption);
     classMap.set(classId, classOption);
   }
 
   const classes = [...classMap.entries()].map(([classId, item]) => ({
     id: classId,
     label: item.label,
-    subjects: [...item.subjects.entries()].map(([subjectId, subject]) => ({
-      id: subjectId,
+    subjects: [...item.subjects.values()].map((subject) => ({
+      id: subject.id,
       label: subject.label,
       classSubjectId: subject.classSubjectId,
       classWideAllowed: subject.classWideAllowed,

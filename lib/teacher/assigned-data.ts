@@ -123,8 +123,8 @@ export async function getTeacherSubjectStudentGroups(): Promise<TeacherSubjectSt
   for (const { group, enrollment } of eligible) {
     const studentId = String(enrollment.student_id);
     const student = studentsById.get(studentId);
-    if (!student || rostered.has(`${group.classId}:${group.subjectId}:${studentId}`)) continue;
-    rostered.add(`${group.classId}:${group.subjectId}:${studentId}`);
+    if (!student || rostered.has(`${group.classSubjectId}:${studentId}`)) continue;
+    rostered.add(`${group.classSubjectId}:${studentId}`);
     group.students.push({
       id: studentId,
       name: typeof student.full_name === "string" && student.full_name.trim() ? student.full_name : "Student",

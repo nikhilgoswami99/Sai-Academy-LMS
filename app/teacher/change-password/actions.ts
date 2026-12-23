@@ -1,8 +1,8 @@
 "use server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-export async function changeOwnPassword(password: string, confirmation: string) {
-  if (typeof password !== "string" || password.length < 8 || password !== confirmation) return { success: false, message: "Enter matching passwords with at least 8 characters." };
+export async function changeOwnPassword(password: unknown, confirmation: unknown) {
+  if (typeof password !== "string" || typeof confirmation !== "string" || password.length < 8 || password.length > 128 || password !== confirmation) return { success: false, message: "Enter matching passwords with at least 8 characters." };
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) return { success: false, message: "Sign in again to change your password." };
