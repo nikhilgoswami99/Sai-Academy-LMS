@@ -15,7 +15,7 @@ declare
   v_batch_id uuid;
   v_academic_year_id uuid;
   v_assignment_status text;
-  v_unassigned_at timestamptz;
+  v_unassigned_at date;
   v_selected_count integer;
 begin
   if auth.uid() is null then
@@ -78,10 +78,13 @@ begin
     select 1
       from unnest(p_class_subject_ids) as selected(selected_id)
       left join public.class_subjects as cs on cs.id = selected.selected_id
+      left join public.subjects as s on s.id = cs.subject_id
       where cs.id is null
          or cs.class_id <> v_class_id
          or cs.academic_year_id <> v_academic_year_id
          or cs.status <> 'active'
+         or s.id is null
+         or s.status <> 'active'
   ) then
     raise exception 'One or more subjects are inactive or do not belong to this class and academic year.'
       using errcode = '23514';
