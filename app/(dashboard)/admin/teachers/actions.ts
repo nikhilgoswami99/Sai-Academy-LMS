@@ -212,36 +212,25 @@ export async function saveTeacherSubjectAssignments(input: unknown) {
   if (!input || typeof input !== "object") return { success: false as const, message: "Invalid subject assignment." };
   const value = input as Row;
   if (typeof value.assignmentId !== "string" || !zUuid(value.assignmentId) || !Array.isArray(value.classSubjectIds) || value.classSubjectIds.length > 200 || value.classSubjectIds.some((id) => typeof id !== "string" || !zUuid(id)) || new Set(value.classSubjectIds).size !== value.classSubjectIds.length) return { success: false as const, message: "Select valid subjects and try again." };
-  const selected = value.classSubjectIds as string[];
-  const { data: assignment, error: assignmentError } = await auth.supabase.from("teacher_assignments").select("id,class_id,batch_id,academic_year_id,status,unassigned_at").eq("id", value.assignmentId).maybeSingle();
-  if (assignmentError || !assignment) return { success: false as const, message: "Teacher assignment could not be verified." };
-  if (assignment.status !== "active" || assignment.unassigned_at) return { success: false as const, message: "This teacher assignment is inactive. Reactivate it before managing subjects." };
-  const batch = assignment.batch_id ? await auth.supabase.from("batches").select("class_id,academic_year_id").eq("id", assignment.batch_id).maybeSingle() : null;
-  const classId = assignment.class_id ?? batch?.data?.class_id;
-  if (!classId || (batch && (batch.error || batch.data?.academic_year_id !== assignment.academic_year_id))) return { success: false as const, message: "Batch class or academic year could not be verified." };
-  const available = await auth.supabase.from("class_subjects").select("id").eq("class_id", classId).eq("academic_year_id", assignment.academic_year_id).eq("status", "active");
-  if (available.error) return { success: false as const, message: "Available class subjects could not be verified." };
-  const allowed = new Set(rows(available.data).map((row) => row.id));
-  if (selected.some((id) => !allowed.has(id))) return { success: false as const, message: "A selected subject does not belong to this class and academic year. Reload the list and try again." };
-  const history = await auth.supabase.from("teacher_subject_assignments").select("id,class_subject_id,status").eq("teacher_assignment_id", value.assignmentId);
-  if (history.error) return { success: false as const, message: "Subject assignment history could not be loaded." };
-  const current = rows(history.data);
-  const now = new Date().toISOString();
-  const toReactivate = current.filter((row) => selected.includes(String(row.class_subject_id)) && row.status !== "active");
-  const toDeactivate = current.filter((row) => !selected.includes(String(row.class_subject_id)) && row.status === "active");
-  const known = new Set(current.map((row) => row.class_subject_id));
-  const toInsert = selected.filter((id) => !known.has(id));
-  if (toReactivate.length) {
-    const result = await auth.supabase.from("teacher_subject_assignments").update({ status: "active", unassigned_at: null }).in("id", toReactivate.map((row) => String(row.id)));
-    if (result.error) return { success: false as const, message: "An inactive subject assignment could not be reactivated." };
-  }
-  if (toInsert.length) {
-    const result = await auth.supabase.from("teacher_subject_assignments").insert(toInsert.map((class_subject_id) => ({ teacher_assignment_id: value.assignmentId, class_subject_id, status: "active", assigned_at: now, unassigned_at: null })));
-    if (result.error) return { success: false as const, message: result.error.code === "23505" ? "A subject assignment already exists. Reload and try again." : result.error.code === "42501" ? "You do not have permission to manage these subjects." : "One or more subjects were rejected. Verify class, academic year, and assignment status before retrying." };
-  }
-  if (toDeactivate.length) {
-    const result = await auth.supabase.from("teacher_subject_assignments").update({ status: "inactive", unassigned_at: now }).in("id", toDeactivate.map((row) => String(row.id))).eq("status", "active");
-    if (result.error) return { success: false as const, message: "Selected subjects were saved, but removed subjects could not be deactivated. Reload to review the assignment." };
+  const { error } = await auth.supabase.rpc("save_teacher_subject_assignments", {
+    p_teacher_assignment_id: value.assignmentId,
+    p_class_subject_ids: value.classSubjectIds as string[],
+  });
+  if (error) {
+    const message = error.code === "42501" || error.code === "28000"
+      ? "You do not have permission to manage teacher subjects."
+      : error.code === "P0002"
+        ? "Teacher assignment was not found. Refresh and try again."
+        : error.code === "22023"
+          ? "Remove duplicate or invalid subjects and try again."
+          : error.code === "23514" && /inactive/i.test(error.message)
+            ? "This teacher assignment is inactive. Reactivate it before managing subjects."
+            : error.code === "23514"
+              ? "One or more subjects are inactive or do not belong to this class and academic year."
+              : error.code === "23505"
+                ? "A subject assignment already exists. Refresh and try again."
+                : "Teacher subjects could not be saved. No changes were applied; refresh and try again.";
+    return { success: false as const, message };
   }
   revalidatePath("/admin/teachers");
   revalidatePath("/teacher");
