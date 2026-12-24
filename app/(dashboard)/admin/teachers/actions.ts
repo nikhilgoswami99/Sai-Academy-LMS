@@ -42,7 +42,7 @@ export async function listTeachers() {
   const batches = rows(batchResult.data);
   const years = rows(yearResult.data);
   const assignmentIds = assignmentRows.map((a) => a.id).filter((id): id is string => typeof id === "string");
-  const subjectResult = assignmentIds.length ? await auth.supabase.from("teacher_subject_assignments").select("teacher_assignment_id,class_subjects!inner(subjects!inner(name),boards(name,board_name))").in("teacher_assignment_id", assignmentIds).eq("status", "active") : { data: [], error: null };
+  const subjectResult = assignmentIds.length ? await auth.supabase.from("teacher_subject_assignments").select("teacher_assignment_id,class_subjects!inner(subjects!inner(name),boards(name))").in("teacher_assignment_id", assignmentIds).eq("status", "active") : { data: [], error: null };
   if (subjectResult.error) return { success: false as const, message: "Teacher subject assignments could not be loaded.", teachers: [] };
   const subjectNameByAssignment = new Map<string, string[]>();
   for (const item of rows(subjectResult.data)) {
@@ -50,7 +50,7 @@ export async function listTeachers() {
     const subject = Array.isArray(cs?.subjects) ? cs.subjects[0] as Row : cs?.subjects as Row;
     const board = Array.isArray(cs?.boards) ? cs.boards[0] as Row : cs?.boards as Row;
     const name = str(subject ?? {}, "name");
-    const boardName = typeof board?.name === "string" ? board.name : typeof board?.board_name === "string" ? board.board_name : "";
+    const boardName = str(board ?? {}, "name");
     const assignmentId = str(item, "teacher_assignment_id");
     if (!assignmentId || !name) continue;
     const value = boardName ? `${name} (${boardName})` : name;
