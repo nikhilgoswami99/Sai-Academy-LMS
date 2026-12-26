@@ -61,7 +61,42 @@ export function StudentTable({ students, error }: Props) {
     </div>
     {error && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">{error}</p>}
 
-    <div className="overflow-x-auto rounded-lg border">
+    <div className="space-y-3 md:hidden">
+      {filteredStudents.map((student) => (
+        <article key={student.id} className="rounded-lg border p-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="break-words font-medium">{student.name}</h2>
+              <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{student.rollNumber || "—"}</p>
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`Actions for ${student.name}`} />}><MoreHorizontal aria-hidden="true" /></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => { setSelectedStudent(student); setViewOpen(true); }}>View student</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => { setSelectedStudent(student); setEditOpen(true); }}>Edit personal details</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => { setSelectedStudent(student); setResetOpen(true); }}>Reset Password</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className={student.accountStatus.toLowerCase() === "active" ? "text-destructive" : ""} onClick={() => { setSelectedStudent(student); setStatusOpen(true); }}>
+                  {student.accountStatus.toLowerCase() === "active" ? "Deactivate account" : "Reactivate account"}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+          <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+            <div className="min-w-0"><dt className="text-xs text-muted-foreground">Class</dt><dd className="break-words">{student.className || "—"}</dd></div>
+            <div className="min-w-0"><dt className="text-xs text-muted-foreground">Contact</dt><dd className="break-all">{student.studentContact || "—"}</dd></div>
+            <div className="min-w-0"><dt className="text-xs text-muted-foreground">School</dt><dd className="break-words">{student.schoolName || "—"}</dd></div>
+            <div className="min-w-0"><dt className="text-xs text-muted-foreground">Board</dt><dd className="break-words">{student.boardName || "—"}</dd></div>
+            <div className="min-w-0"><dt className="text-xs text-muted-foreground">Course</dt><dd className="break-words">{student.courseName || "—"}</dd></div>
+            <div className="min-w-0"><dt className="text-xs text-muted-foreground">Admission</dt><dd className="capitalize break-words">{student.admissionStatus}</dd></div>
+            <div className="min-w-0"><dt className="text-xs text-muted-foreground">Account</dt><dd className="capitalize break-words">{student.accountStatus}</dd></div>
+          </dl>
+        </article>
+      ))}
+      {filteredStudents.length === 0 && <p className="rounded-lg border border-dashed px-3 py-8 text-center text-sm text-muted-foreground">{error ? "Student records are unavailable." : search ? "No students match this search." : "No student records are available yet."}</p>}
+    </div>
+
+    <div className="hidden overflow-x-auto rounded-lg border md:block">
       <Table>
         <TableHeader><TableRow>
           <TableHead>Student</TableHead><TableHead>Roll number</TableHead><TableHead>Class</TableHead><TableHead>School</TableHead><TableHead>Board</TableHead><TableHead>Contact</TableHead><TableHead>Course</TableHead><TableHead>Admission</TableHead><TableHead>Account</TableHead><TableHead className="w-12" />

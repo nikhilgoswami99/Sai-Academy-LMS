@@ -1,4 +1,4 @@
-// The admin dashboard loads a summary of student and teacher records, then displays counts by category.
+﻿// The admin dashboard loads a summary of student and teacher records, then displays counts by category.
 import { BookOpen, UserRound, Users } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/pageHeader";
 import { StatCard } from "@/components/dashboard/statCard";
@@ -6,7 +6,7 @@ import { getAdminDashboardSummary } from "@/app/(dashboard)/admin/students/actio
 
 export default async function AdminDashboard() {
   const summary = await getAdminDashboardSummary();
-  return <div className="space-y-6 p-6">
+  return <div className="space-y-6 p-4 sm:p-6">
     <PageHeader title="Dashboard" description="Overview of current SAI Academy student and course records." />
     {!summary.success && <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">{summary.message}</p>}
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

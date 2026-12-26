@@ -44,7 +44,7 @@ export function AppHeader() {
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 border-b px-3 sm:h-16 sm:gap-3 sm:px-4">
-      <SidebarTrigger className="cursor-pointer" />
+      <SidebarTrigger aria-label="Toggle navigation menu" className="size-11 shrink-0 cursor-pointer" />
 
       <Separator orientation="vertical" className="h-6" />
 
@@ -58,7 +58,7 @@ export function AppHeader() {
 
       <Button
         variant="destructive"
-        className="shrink-0 font-medium"
+        className="min-h-11 shrink-0 gap-2 px-3 font-medium sm:min-h-9"
         onClick={handleLogout}
         disabled={loggingOut}
         aria-label="Log out of SAI ACADEMY"
@@ -68,7 +68,7 @@ export function AppHeader() {
         ) : (
           <LogOut aria-hidden="true" className="size-4" />
         )}
-        {loggingOut ? "Signing out…" : "Log out"}
+        <span className="hidden sm:inline">{loggingOut ? "Signing out…" : "Log out"}</span>
       </Button>
     </header>
   );

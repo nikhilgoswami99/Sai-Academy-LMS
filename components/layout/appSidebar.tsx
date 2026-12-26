@@ -14,12 +14,14 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { navigation, type UserRole } from "../../configuration/navigation";
 
 export function AppSidebar({ role = "admin" }: { role?: UserRole }) {
   const items = navigation[role];
   const pathname = usePathname();
+  const { setOpenMobile } = useSidebar();
 
   return (
     <Sidebar>
@@ -55,7 +57,8 @@ export function AppSidebar({ role = "admin" }: { role?: UserRole }) {
                   <SidebarMenuButton
                     isActive={pathname === item.url || pathname.startsWith(`${item.url}/`)}
                     size="lg"
-                    className="my-0.5 rounded-lg px-3"
+                    className="my-0.5 min-h-11 rounded-lg px-3 md:min-h-10"
+                    onClick={() => setOpenMobile(false)}
                     render={<Link href={item.url} aria-current={pathname === item.url ? "page" : undefined} />}
                   >
                     <item.icon className="text-sidebar-primary" />

@@ -1,4 +1,4 @@
-// This page is an attendance overview placeholder; it shows empty summary values until attendance data is connected.
+﻿// This page is an attendance overview placeholder; it shows empty summary values until attendance data is connected.
 import { CalendarDays, CircleCheck, CircleX, Users } from "lucide-react";
 
 import { PageHeader } from "../../../../components/dashboard/pageHeader";
@@ -21,7 +21,7 @@ const attendanceStats = [
 
 export default function AttendancePage() {
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6 p-4 sm:p-6">
       <PageHeader
         title="Attendance"
         description="Track daily attendance across classes and batches"
@@ -35,7 +35,7 @@ export default function AttendancePage() {
           <StatCard
             key={title}
             title={title}
-            value="—"
+            value="â€”"
             icon={icon}
             description="No attendance data yet"
           />
