@@ -143,7 +143,7 @@ function calculateFee(token: GiftToken, subjectCount: number) {
   const courseFee = chargeableSubjects * token.totalFee;
   const discountRate = getDiscountRate(token, subjectCount);
   const discountAmount = courseFee * (discountRate / 100);
-  const lateFee = token.id >= 5 ? 100 : 0;
+  const lateFee = token.id <= 4 ? 100 : 0;
   const total = courseFee - discountAmount + lateFee;
 
   return {
